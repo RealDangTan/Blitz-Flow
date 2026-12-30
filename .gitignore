@@ -1,0 +1,7 @@
+/target
+/dist
+/models/*
+!/models/.gitkeep
+.env*
+*.wav
+!/tests/**/*.wav
