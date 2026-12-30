@@ -2,6 +2,8 @@
 # Uses the real app on an emulator: open a search box, tap the button beside the keyboard, "speak", read what the box holds.
 set -u
 APK=$1; OUT=$2; mkdir -p "$OUT"; bad=0; P=vn.blitz.flow
+# an emulator that stops answering must fail the test, not hang it
+adb() { timeout 60 adb "$@"; }
 check() { if [ "$2" = 0 ]; then echo "ok   $1"; else echo "FAIL $1"; echo "     got: ${3:-}"; bad=1; fi; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 box() { adb shell dumpsys window windows | awk '/Window #.*BlitzFlow button/{f=1} f&&/[ m]?[fF]rame=\[/{print; exit}' | grep -oE 'frame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]' | head -1 | grep -oE '[-0-9]+' | tr '\n' ' '; }
@@ -12,7 +14,7 @@ field() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell ca
 said() { for _ in $(seq 40); do [ "$(adb shell "cat /data/data/$P/files/history.jsonl 2>/dev/null | wc -l" | tr -d ' \r')" -ge "$1" ] && break; sleep 1; done; sleep 2; }
 
 adb root >/dev/null; sleep 3; adb wait-for-device
-adb install -r "$APK" >/dev/null; check "installs" $?
+timeout 180 adb install -r "$APK" >/dev/null; check "installs" $?
 adb shell pm grant $P android.permission.RECORD_AUDIO
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 12; shot 1-app
 adb shell pidof $P >/dev/null; check "the app runs" $? "$(adb logcat -d -t 80 '*:E')"
