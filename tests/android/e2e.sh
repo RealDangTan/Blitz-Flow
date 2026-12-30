@@ -36,8 +36,10 @@ adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null; sleep 5
 adb logcat -c; echo "     button at $(box)"; tap; sleep 1; shot 7-microphone
 M=$(adb shell dumpsys audio | grep -E "pack:$P" | tail -1); echo "     $M"
 echo "$M" | grep -q "not silenced"; check "the microphone is not muted in the background" $? "$(adb shell dumpsys audio | grep -iE "$P|silenced|RecordActivity" -A3 | tail -12)"
-adb logcat -d | grep -iE "AudioRecord|AudioFlinger|AudioPolicy|AudioSystem|appop|blitz|AndroidRuntime" | grep -v s_gl | tail -40 > "$OUT/mic.txt"; adb shell appops get $P | grep -i record; adb shell dumpsys activity processes $P | grep -iE "capability|curProcState" | head -4; cat "$OUT/mic.txt"
-T=3 tap; sleep 3
+T=3 tap; sleep 7
+# every tap must open it, not just the first
+n=0; for i in 1 2 3 4 5; do B=$(box); tap; sleep 3; if adb shell appops get $P RECORD_AUDIO | grep -q running; then n=$((n + 1)); else echo "     tap $i at $B did nothing"; shot "8-tap-$i"; fi; T=3 tap; sleep 7; done
+[ $n = 5 ]; check "five taps open the microphone five times" $? "$n"
 adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1
 adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|blitz" | tail -30 > "$OUT/log.txt"; grep -A12 "FATAL EXCEPTION" "$OUT/log.txt"
 exit $bad

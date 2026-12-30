@@ -230,8 +230,20 @@ mod tests {
         let a = format!("http://{}", l.local_addr().unwrap());
         std::thread::spawn(move || {
             let (mut s, _) = l.accept().unwrap();
-            let mut b = [0u8; 65536];
-            let _ = s.read(&mut b);
+            // read all of the request: closing with some of it unread resets the connection
+            let (mut b, mut got) = ([0u8; 4096], vec![]);
+            loop {
+                let n = s.read(&mut b).unwrap_or(0);
+                got.extend_from_slice(&b[..n]);
+                let t = String::from_utf8_lossy(&got).to_lowercase();
+                let whole = t.find("\r\n\r\n").is_some_and(|h| {
+                    let len = t[..h].split("content-length:").nth(1).and_then(|v| v.lines().next()?.trim().parse::<usize>().ok()).unwrap_or(0);
+                    got.len() >= h + 4 + len
+                });
+                if n == 0 || whole {
+                    break;
+                }
+            }
             std::thread::sleep(Duration::from_millis(delay));
             let _ = write!(s, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
         });
