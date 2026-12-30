@@ -22,7 +22,7 @@ pub fn open_main(app: &tauri::AppHandle) {
     let app = app.clone();
     // building a window inside an event handler can lock up on Windows
     std::thread::spawn(move || {
-        let r = tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::App("index.html".into()))
+        let r = os::browser(tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::App("index.html".into())))
             .title("BlitzFlow")
             .inner_size(360.0, 640.0)
             .resizable(false)

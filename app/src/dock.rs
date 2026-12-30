@@ -71,7 +71,7 @@ fn cursor(app: &AppHandle) -> Option<(f64, f64)> {
 }
 
 pub fn begin(app: &AppHandle, core: &Arc<Core>) {
-    let b = tauri::WebviewWindowBuilder::new(app, "dock", tauri::WebviewUrl::App("dock.html".into()))
+    let b = os::browser(tauri::WebviewWindowBuilder::new(app, "dock", tauri::WebviewUrl::App("dock.html".into())))
         .title("BlitzFlow")
         .inner_size(76.0, 52.0)
         .resizable(false)

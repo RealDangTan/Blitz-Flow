@@ -34,3 +34,13 @@ pub enum Paste {
     /// The app runs as administrator and refuses input from ours.
     Locked,
 }
+
+/// Lets the tests look inside the real windows. Every window must be given the same arguments.
+#[cfg(desktop)]
+pub fn browser<'a, M: tauri::Manager<tauri::Wry>>(b: tauri::WebviewWindowBuilder<'a, tauri::Wry, M>) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, M> {
+    #[cfg(windows)]
+    if let Some(port) = std::env::var("BLITZFLOW_TEST_PORT").ok().and_then(|p| p.parse::<u16>().ok()) {
+        return b.additional_browser_args(&format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"));
+    }
+    b
+}

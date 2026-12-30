@@ -38,7 +38,7 @@ function Text($name) { if (Test-Path "$Out/$name.txt") { [IO.File]::ReadAllText(
 function Hist { @(Get-Content "$data/history.jsonl" -Encoding utf8 -ErrorAction Ignore | ForEach-Object { $_ | ConvertFrom-Json }) }
 function Until($secs, $f) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $secs) { if (& $f) { return $t.Elapsed.TotalSeconds }; Start-Sleep -Milliseconds 40 }; -1 }
 
-$env:BLITZFLOW_DATA = $data; $env:BLITZFLOW_MODELS = $Models; $env:BLITZFLOW_TEST_WAV = "$root/tests/audio/vi.wav"; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+$env:BLITZFLOW_DATA = $data; $env:BLITZFLOW_MODELS = $Models; $env:BLITZFLOW_TEST_WAV = "$root/tests/audio/vi.wav"; $env:BLITZFLOW_TEST_PORT = '9222'
 $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr.txt"
 $t = Until 40 { [W]::Of($app.Id) -match '^36\dx64' -or [W]::Of($app.Id) -match '^\d{3}x\d{3} ' }
 Start-Sleep 3; Shot '1-main'
@@ -73,7 +73,7 @@ Target 'TargetB' 'text' 560; [W]::Front('TargetA'); Start-Sleep -Milliseconds 40
 $t = Until 12 { (Hist).Count -eq 2 }; Start-Sleep 1; Shot '4-moved'
 Check 'nothing lands in the other app' ((Text 'TargetB') -eq '' -and (Text 'TargetA') -eq $said) (Text 'TargetB')
 Check 'it is kept as not pasted' ((Hist)[-1].loose) ((Hist)[-1] | ConvertTo-Json -Compress)
-Check 'the panel is on screen' ([bool]([W]::Of($app.Id) -match '^3[23]\dx')) ([W]::Of($app.Id) -join '; ')
+Check 'the panel is on screen' ([bool]([W]::Of($app.Id) -match '^3\d\dx[12]\d\d at')) ([W]::Of($app.Id) -join '; ')
 Check 'the panel did not steal the cursor' ([W]::Title() -eq 'TargetB') ([W]::Title())
 
 # 4: nothing there takes text
@@ -89,7 +89,7 @@ $t = Until 6 { (Text 'TargetB').Length -gt 0 }; Check 'paste the last one again'
 
 # 6: the button hides, and comes out only when the pointer is at its edge
 $a = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $small = '^(7\d|8\d|9\d|1[0-3]\d)x[4-9]\d at'
-[W]::SetCursorPos(300, 300) | Out-Null; $t = Until 20 { -not ([W]::Of($app.Id) -match $small) -and -not ([W]::Of($app.Id) -match '^3[23]\dx') }
+[W]::SetCursorPos(300, 300) | Out-Null; $t = Until 20 { -not ([W]::Of($app.Id) -notmatch '^(16x16|3\d\dx6\d\d) at') }
 Check 'the button hides by itself' ($t -ge 0) ([W]::Of($app.Id) -join '; ')
 [W]::SetCursorPos($a.Width / 2, $a.Bottom - 2) | Out-Null; $t = Until 4 { [bool]([W]::Of($app.Id) -match $small) }; Start-Sleep -Milliseconds 400; Shot '6-dock'
 Check 'the button comes out at its edge' ($t -ge 0) ([W]::Of($app.Id) -join '; ')
