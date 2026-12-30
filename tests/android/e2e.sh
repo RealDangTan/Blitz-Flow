@@ -8,6 +8,9 @@ box() { adb shell dumpsys window windows | awk '/Window #.*BlitzFlow button/{f=1
 tap() { set -- $(box); [ $# -ge 4 ] && adb shell input tap $((($1 * ${T:-1} + $3) / (${T:-1} + 1))) $((($2 + $4) / 2)); }
 field() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml | grep -oE '<node[^>]*class="android.widget.(EditText|AutoCompleteTextView)"[^>]*>' | grep -oE ' text="[^"]*"' | head -1; }
 
+# emulators can be slow: wait until this many texts are in history. Reading the screen with uiautomator would switch our service off meanwhile.
+said() { for _ in $(seq 40); do [ "$(adb shell "cat /data/data/$P/files/history.jsonl 2>/dev/null | wc -l" | tr -d ' \r')" -ge "$1" ] && break; sleep 1; done; sleep 2; }
+
 adb root >/dev/null; sleep 3; adb wait-for-device
 adb install -r "$APK" >/dev/null; check "installs" $?
 adb shell pm grant $P android.permission.RECORD_AUDIO
@@ -20,16 +23,17 @@ adb shell input keyevent HOME; sleep 2; [ -z "$(box)" ]; check "no button withou
 adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null; sleep 6; shot 3-keyboard
 [ -n "$(box)" ]; check "the button comes with the keyboard" $? "$(adb shell dumpsys input_method | grep -E 'mInputShown|mImeWindowVis')"
 tap; sleep 3; shot 4-listening; sleep 5
-T=3 tap; sleep 5; shot 5-written
+T=3 tap; said 1; shot 5-written
 F=$(field); echo "     field:$F"; echo "$F" | grep -qi "$(cat tests/audio/vi.txt)"; check "the words are in the box" $? "$F"
 # leave while speaking: a card instead
-tap; sleep 6; adb shell input keyevent HOME; sleep 2; T=3 tap; sleep 5; shot 6-card
+tap; sleep 6; adb shell input keyevent HOME; sleep 2; T=3 tap; said 2; shot 6-card
 set -- $(box); [ $# -ge 4 ] && [ $(($4 - $2)) -gt 200 ]; check "a card shows text that found no field" $? "$*"
 # the recording above stood in for the microphone; now make sure Android lets the real one through while another app is in front
-adb shell rm /data/data/$P/files/test.wav; adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null; sleep 5
+adb shell rm /data/data/$P/files/test.wav; adb shell settings put secure enabled_accessibility_services '""'; sleep 2; adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; sleep 4
+adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null; sleep 5
 tap; sleep 3; shot 7-microphone
-M=$(adb shell dumpsys audio | grep -E "rec (start|update).*pack:$P" | tail -1); echo "     $M"
-echo "$M" | grep -q "not silenced"; check "the microphone is not muted in the background" $? "$(adb shell dumpsys audio | grep -iE "$P|silenced" | tail -5)"
+M=$(adb shell dumpsys audio | grep -E "pack:$P" | tail -1); echo "     $M"
+echo "$M" | grep -q "not silenced"; check "the microphone is not muted in the background" $? "$(adb shell dumpsys audio | grep -iE "$P|silenced|RecordActivity" -A3 | tail -12)"
 T=3 tap; sleep 3
 adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1
 adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|blitz" | tail -30 > "$OUT/log.txt"; grep -A12 "FATAL EXCEPTION" "$OUT/log.txt"
