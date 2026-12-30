@@ -1,10 +1,12 @@
 #!/bin/bash
 # Uses the real app on an emulator: open a search box, tap the button beside the keyboard, "speak", read what the box holds.
 set -u
-APK=$1; OUT=$2; mkdir -p "$OUT"; bad=0; P=vn.blitz.flow
+APK=$1; OUT=$2; mkdir -p "$OUT"; rm -f "$OUT/lost"; bad=0; P=vn.blitz.flow
 # an emulator that stops answering must fail the test, not hang it
 adb() { timeout 60 adb "$@"; }
-check() { if [ "$2" = 0 ]; then echo "ok   $1"; else echo "FAIL $1"; echo "     got: ${3:-}"; bad=1; fi; }
+# the emulator program itself sometimes exits; that says nothing about the app, so it is told apart from a failure
+alive() { [ "$(timeout 20 adb get-state 2>/dev/null)" = device ] || { echo 'LOST the emulator is gone'; touch "$OUT/lost"; exit 1; }; }
+check() { if [ "$2" = 0 ]; then alive; echo "ok   $1"; else alive; echo "FAIL $1"; echo "     got: ${3:-}"; bad=1; fi; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 box() { adb shell dumpsys window windows | awk '/Window #.*BlitzFlow button/{f=1} f&&/[ m]?[fF]rame=\[/{print; exit}' | grep -oE 'frame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]' | head -1 | grep -oE '[-0-9]+' | tr '\n' ' '; }
 tap() { set -- $(box); [ $# -ge 4 ] && adb shell input tap $((($1 * ${T:-1} + $3) / (${T:-1} + 1))) $((($2 + $4) / 2)); }
