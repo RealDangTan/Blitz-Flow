@@ -33,9 +33,10 @@ set -- $(box); [ $# -ge 4 ] && [ $(($4 - $2)) -gt 200 ]; check "a card shows tex
 # the recording above stood in for the microphone; now make sure Android lets the real one through while another app is in front
 adb shell rm /data/data/$P/files/test.wav; adb shell settings put secure enabled_accessibility_services '""'; sleep 2; adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; sleep 4
 adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null; sleep 5
-tap; sleep 3; shot 7-microphone
+adb logcat -c; echo "     button at $(box)"; tap; sleep 1; shot 7-microphone
 M=$(adb shell dumpsys audio | grep -E "pack:$P" | tail -1); echo "     $M"
 echo "$M" | grep -q "not silenced"; check "the microphone is not muted in the background" $? "$(adb shell dumpsys audio | grep -iE "$P|silenced|RecordActivity" -A3 | tail -12)"
+adb logcat -d | grep -iE "AudioRecord|AudioFlinger|AudioPolicy|AudioSystem|appop|blitz|AndroidRuntime" | grep -v s_gl | tail -40 > "$OUT/mic.txt"; adb shell appops get $P | grep -i record; adb shell dumpsys activity processes $P | grep -iE "capability|curProcState" | head -4; cat "$OUT/mic.txt"
 T=3 tap; sleep 3
 adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1
 adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|blitz" | tail -30 > "$OUT/log.txt"; grep -A12 "FATAL EXCEPTION" "$OUT/log.txt"
