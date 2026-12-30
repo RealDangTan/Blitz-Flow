@@ -9,6 +9,8 @@ Bản thử đầu tiên. Nói thay gõ, tiếng Việt và tiếng Anh, nhận 
 
 **Android báo mục Trợ năng bị hạn chế:** mở Cài đặt, Ứng dụng, BlitzFlow, bấm dấu ba chấm góc trên, chọn **Cho phép cài đặt bị hạn chế**, rồi bật lại.
 
+**Cập nhật trên Android:** bản thử này ký bằng khóa tạm. Nếu máy không cho cài đè bản sau, gỡ bản cũ rồi cài lại; lịch sử trên điện thoại sẽ mất theo.
+
 **Dùng thế nào**
 - Windows: giữ `Caps Lock`, nói, thả. Chạm nhanh vẫn bật tắt chữ hoa.
 - macOS: giữ `Option + Space`. Linux: giữ `F9`.
