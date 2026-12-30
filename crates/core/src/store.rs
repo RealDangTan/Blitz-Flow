@@ -1,0 +1,364 @@
+//! Everything the app remembers: three small files in one folder. History is one line per dictation, so saving a new
+//! one never rewrites the old ones.
+use crate::{asr::{Lang, Word}, dock::Dock, hotkey::Binds, llm::Tone, meeting::Meeting, text::{Pair, Rules}};
+use chrono::{Days, Local, NaiveDate, TimeZone};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Template {
+    pub name: String,
+    pub what: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub lang: Lang,
+    /// Empty: whatever the system uses.
+    pub mic: String,
+    pub binds: Binds,
+    pub dock: Dock,
+    /// Show the button when the pointer nears its edge while idle.
+    pub show_dock: bool,
+    pub rules: Rules,
+    /// 0 word for word, 1 light, 2 tidy, 3 shortest. 2 and 3 need the AI.
+    pub level: u8,
+    pub ai: bool,
+    pub model: String,
+    pub think_off: bool,
+    /// App name to tone; "*" is every other app.
+    pub tones: BTreeMap<String, Tone>,
+    pub templates: Vec<Template>,
+    pub autostart: bool,
+    /// Days to keep recordings and text; 0 keeps text for ever and recordings not at all.
+    pub audio_days: u32,
+    pub text_days: u32,
+    pub welcomed: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let t = |a: &str, b: &str| Template { name: a.into(), what: b.into() };
+        Self {
+            lang: Lang::Auto,
+            mic: String::new(),
+            binds: Binds::default(),
+            dock: Dock::default(),
+            show_dock: true,
+            rules: Rules::default(),
+            level: 1,
+            ai: false,
+            model: String::new(),
+            think_off: false,
+            tones: BTreeMap::new(),
+            templates: vec![t("Trau chuốt", "Sửa câu cho gọn và đúng, giữ nguyên ý."), t("Thành prompt", "Biến ý nói lộn xộn thành yêu cầu rõ ràng cho AI."), t("Dịch sang tiếng Anh", "Dịch tự nhiên sang tiếng Anh, giữ nguyên tên riêng.")],
+            autostart: false,
+            audio_days: 7,
+            text_days: 0,
+            welcomed: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Item {
+    /// Milliseconds since 1970, also its identity.
+    pub id: u64,
+    pub app: String,
+    pub text: String,
+    pub words: Vec<Word>,
+    pub secs: f32,
+    pub lang: String,
+    pub ai: bool,
+    /// It could not be put into any app and nobody has copied it yet.
+    pub loose: bool,
+    pub failed: bool,
+    pub audio: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Note {
+    pub id: u64,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Day {
+    pub words: u32,
+    pub secs: f32,
+    pub apps: BTreeMap<String, u32>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Data {
+    pub dict: Vec<Pair>,
+    pub snips: Vec<Pair>,
+    pub notes: Vec<Note>,
+    pub meetings: Vec<Meeting>,
+    pub days: BTreeMap<NaiveDate, Day>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Stats {
+    pub total: u32,
+    /// The last 30 days, oldest first.
+    pub days: Vec<(NaiveDate, u32)>,
+    pub per_minute: u32,
+    pub streak: u32,
+    /// Share of the words in percent, at most the top three and "Khác".
+    pub apps: Vec<(String, u32)>,
+}
+
+pub struct Store {
+    dir: PathBuf,
+    pub settings: Settings,
+    pub data: Data,
+    /// Oldest first.
+    pub history: Vec<Item>,
+}
+
+pub fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+fn day(ms: u64) -> NaiveDate {
+    Local.timestamp_millis_opt(ms as i64).single().unwrap_or_else(Local::now).date_naive()
+}
+
+/// Writes beside the file, then swaps: a crash or full disk never leaves half a file.
+fn save(p: &Path, b: &[u8]) -> std::io::Result<()> {
+    let t = p.with_extension("tmp");
+    let mut f = std::fs::File::create(&t)?;
+    f.write_all(b)?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(&t, p)
+}
+
+/// A file that cannot be read is set aside, not overwritten.
+fn load<T: DeserializeOwned + Default>(p: &Path) -> T {
+    let Ok(b) = std::fs::read(p) else { return T::default() };
+    serde_json::from_slice(&b).unwrap_or_else(|_| {
+        std::fs::rename(p, p.with_extension("broken")).ok();
+        T::default()
+    })
+}
+
+impl Store {
+    pub fn open(dir: impl AsRef<Path>) -> std::io::Result<Self> {
+        let dir = dir.as_ref().to_path_buf();
+        std::fs::create_dir_all(dir.join("audio"))?;
+        let mut data: Data = load(&dir.join("data.json"));
+        for m in data.meetings.iter_mut().filter(|m| m.busy) {
+            m.busy = false;
+            m.error = "App đã tắt trước khi viết xong cuộc họp này.".into();
+        }
+        let history = std::fs::read_to_string(dir.join("history.jsonl")).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        Ok(Self { settings: load(&dir.join("settings.json")), data, history, dir })
+    }
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+    pub fn audio(&self, id: u64) -> PathBuf {
+        self.dir.join("audio").join(format!("{id}.wav"))
+    }
+    pub fn save_settings(&self) -> std::io::Result<()> {
+        save(&self.dir.join("settings.json"), &serde_json::to_vec_pretty(&self.settings)?)
+    }
+    pub fn save_data(&self) -> std::io::Result<()> {
+        save(&self.dir.join("data.json"), &serde_json::to_vec(&self.data)?)
+    }
+    fn save_history(&self) -> std::io::Result<()> {
+        let mut b = vec![];
+        for i in &self.history {
+            serde_json::to_writer(&mut b, i)?;
+            b.push(b'\n');
+        }
+        save(&self.dir.join("history.jsonl"), &b)
+    }
+    pub fn add(&mut self, i: Item) -> std::io::Result<()> {
+        if !i.failed {
+            let n = i.text.split_whitespace().count() as u32;
+            let d = self.data.days.entry(day(i.id)).or_default();
+            d.words += n;
+            d.secs += i.secs;
+            *d.apps.entry(i.app.clone()).or_default() += n;
+            self.save_data()?;
+        }
+        let mut b = serde_json::to_vec(&i)?;
+        b.push(b'\n');
+        std::fs::OpenOptions::new().create(true).append(true).open(self.dir.join("history.jsonl"))?.write_all(&b)?;
+        self.history.push(i);
+        Ok(())
+    }
+    pub fn edit(&mut self, id: u64, f: impl FnOnce(&mut Item)) -> std::io::Result<()> {
+        if let Some(i) = self.history.iter_mut().rev().find(|i| i.id == id) {
+            f(i);
+            self.save_history()?;
+        }
+        Ok(())
+    }
+    pub fn remove(&mut self, id: u64) -> std::io::Result<()> {
+        std::fs::remove_file(self.audio(id)).ok();
+        self.history.retain(|i| i.id != id);
+        self.save_history()
+    }
+    /// Drops what is past its keeping time. A failed recording stays until its text would go, so it can be tried again.
+    pub fn purge(&mut self, now: u64) -> std::io::Result<()> {
+        const DAY: u64 = 86_400_000;
+        let (a, t) = (now.saturating_sub(self.settings.audio_days as u64 * DAY), now.saturating_sub(self.settings.text_days as u64 * DAY));
+        let mut ch = false;
+        if self.settings.text_days > 0 {
+            for i in self.history.iter().filter(|i| i.id < t && i.audio) {
+                std::fs::remove_file(self.audio(i.id)).ok();
+            }
+            let n = self.history.len();
+            self.history.retain(|i| i.id >= t);
+            ch = n != self.history.len();
+        }
+        let dir = self.dir.join("audio");
+        for i in self.history.iter_mut().filter(|i| i.audio && !i.failed && i.id < a) {
+            std::fs::remove_file(dir.join(format!("{}.wav", i.id))).ok();
+            i.audio = false;
+            ch = true;
+        }
+        if ch { self.save_history() } else { Ok(()) }
+    }
+    /// Newest first. Finds words with or without Vietnamese marks.
+    pub fn find(&self, q: &str, skip: usize, n: usize) -> Vec<&Item> {
+        let q = plain(q.trim());
+        self.history.iter().rev().filter(|i| q.is_empty() || plain(&i.text).contains(&q) || plain(&i.app).contains(&q)).skip(skip).take(n).collect()
+    }
+    pub fn stats(&self, today: NaiveDate) -> Stats {
+        let days: Vec<_> = (0..30).rev().filter_map(|k| today.checked_sub_days(Days::new(k))).map(|d| (d, self.data.days.get(&d).map_or(0, |x| x.words))).collect();
+        let seen: Vec<&Day> = days.iter().filter_map(|(d, _)| self.data.days.get(d)).collect();
+        let (total, secs) = (seen.iter().map(|d| d.words).sum::<u32>(), seen.iter().map(|d| d.secs).sum::<f32>());
+        let mut sum: BTreeMap<&str, u32> = BTreeMap::new();
+        for d in &seen {
+            for (a, n) in &d.apps {
+                *sum.entry(a).or_default() += n;
+            }
+        }
+        let mut apps: Vec<(String, u32)> = sum.into_iter().filter(|(a, _)| !a.is_empty()).map(|(a, n)| (a.into(), n)).collect();
+        apps.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        apps.truncate(3);
+        for a in &mut apps {
+            a.1 = (a.1 * 100 + total / 2) / total.max(1);
+        }
+        apps.retain(|a| a.1 > 0);
+        let rest = 100u32.saturating_sub(apps.iter().map(|a| a.1).sum());
+        if rest > 0 && total > 0 {
+            apps.push(("Khác".into(), rest));
+        }
+        // a day that has only just begun does not break the run
+        let used = |d: &NaiveDate| self.data.days.get(d).is_some_and(|x| x.words > 0);
+        let start = if used(&today) { 0 } else { 1 };
+        let streak = (start..).map_while(|k| today.checked_sub_days(Days::new(k)).filter(used)).count() as u32;
+        Stats { total, days, per_minute: if secs > 1.0 { (total as f32 * 60.0 / secs) as u32 } else { 0 }, streak, apps }
+    }
+    pub fn today(&self) -> u32 {
+        self.data.days.get(&Local::now().date_naive()).map_or(0, |d| d.words)
+    }
+    /// Written forms the recognizer should expect.
+    pub fn hot(&self) -> Vec<String> {
+        self.data.dict.iter().map(|p| p.to.clone()).collect()
+    }
+}
+
+/// Lower case without Vietnamese marks.
+pub fn plain(s: &str) -> String {
+    const T: [(&str, char); 7] = [("àáảãạăằắẳẵặâầấẩẫậ", 'a'), ("èéẻẽẹêềếểễệ", 'e'), ("ìíỉĩị", 'i'), ("òóỏõọôồốổỗộơờớởỡợ", 'o'), ("ùúủũụưừứửữự", 'u'), ("ỳýỷỹỵ", 'y'), ("đ", 'd')];
+    s.to_lowercase().chars().map(|c| if c.is_ascii() { c } else { T.iter().find(|(a, _)| a.contains(c)).map_or(c, |t| t.1) }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Tmp(PathBuf);
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+    fn tmp(n: &str) -> Tmp {
+        let d = std::env::temp_dir().join(format!("blitz-store-{n}-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        Tmp(d)
+    }
+    fn item(id: u64, app: &str, text: &str) -> Item {
+        Item { id, app: app.into(), text: text.into(), secs: 6.0, audio: true, ..Default::default() }
+    }
+    #[test]
+    fn survives_a_restart_and_a_damaged_file() {
+        let t = tmp("restart");
+        let mut s = Store::open(&t.0).unwrap();
+        s.add(item(now(), "Slack", "Mai họp nhé")).unwrap();
+        s.settings.level = 0;
+        s.save_settings().unwrap();
+        let s = Store::open(&t.0).unwrap();
+        assert_eq!((s.history.len(), s.settings.level, s.today()), (1, 0, 3));
+        std::fs::write(t.0.join("settings.json"), "{oops").unwrap();
+        std::fs::OpenOptions::new().append(true).open(t.0.join("history.jsonl")).unwrap().write_all(b"{\"id\": 5, \"te").unwrap();
+        let s = Store::open(&t.0).unwrap();
+        assert_eq!((s.history.len(), s.settings.level), (1, 1));
+        assert!(t.0.join("settings.broken").exists());
+        // settings written by an older version, with fields missing
+        assert!(serde_json::from_str::<Settings>("{\"level\":2}").unwrap().show_dock);
+    }
+    #[test]
+    fn old_recordings_go_and_failed_ones_wait() {
+        let t = tmp("purge");
+        let mut s = Store::open(&t.0).unwrap();
+        let d = 86_400_000u64;
+        let n = now();
+        for (k, f) in [(40, false), (10, false), (9, true), (1, false)] {
+            let mut i = item(n - k * d, "", "x");
+            i.failed = f;
+            std::fs::write(s.audio(i.id), b"x").unwrap();
+            s.add(i).unwrap();
+        }
+        s.purge(n).unwrap();
+        assert_eq!(s.history.iter().map(|i| i.audio).collect::<Vec<_>>(), [false, false, true, true]);
+        assert!(!s.audio(n - 10 * d).exists() && s.audio(n - 9 * d).exists());
+        s.settings.text_days = 30;
+        s.purge(n).unwrap();
+        assert_eq!(s.history.len(), 3);
+        s.remove(n - d).unwrap();
+        assert!(!s.audio(n - d).exists() && s.history.len() == 2);
+    }
+    #[test]
+    fn search_ignores_marks() {
+        let t = tmp("find");
+        let mut s = Store::open(&t.0).unwrap();
+        s.add(item(1, "Slack", "Họp lúc Ba giờ")).unwrap();
+        s.add(item(2, "Gmail", "Đường đi")).unwrap();
+        assert_eq!(s.find("hop luc", 0, 9)[0].id, 1);
+        assert_eq!(s.find("duong", 0, 9)[0].id, 2);
+        assert_eq!(s.find("", 0, 1)[0].id, 2);
+        assert_eq!(s.find("SLACK", 0, 9).len(), 1);
+    }
+    #[test]
+    fn counts_days_streaks_and_apps() {
+        let t = tmp("stats");
+        let mut s = Store::open(&t.0).unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        for (k, w, a) in [(0, 0, "Slack"), (1, 100, "Slack"), (2, 50, "Gmail"), (4, 50, "Code"), (3, 0, "x"), (60, 999, "Old")] {
+            let d = s.data.days.entry(today - Days::new(k)).or_default();
+            d.words = w;
+            d.secs = w as f32 * 0.5;
+            d.apps.insert(a.into(), w);
+        }
+        let r = s.stats(today);
+        assert_eq!((r.total, r.streak, r.per_minute, r.days.len()), (200, 2, 120, 30));
+        assert_eq!(r.apps[0], ("Slack".into(), 50));
+        assert_eq!(r.apps.iter().map(|a| a.1).sum::<u32>(), 100);
+        assert_eq!(Store { dir: t.0.clone(), settings: Settings::default(), data: Data::default(), history: vec![] }.stats(today).total, 0);
+    }
+}

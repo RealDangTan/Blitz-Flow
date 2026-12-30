@@ -1,0 +1,173 @@
+//! 16 kHz mono 16-bit WAV, the only format the app writes.
+use std::fs::File;
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
+use std::path::Path;
+
+pub const RATE: u32 = 16_000;
+
+fn header(bytes: u32) -> [u8; 44] {
+    let mut h = [0u8; 44];
+    h[..4].copy_from_slice(b"RIFF");
+    h[4..8].copy_from_slice(&(36u32.saturating_add(bytes)).to_le_bytes());
+    h[8..16].copy_from_slice(b"WAVEfmt ");
+    h[16..20].copy_from_slice(&16u32.to_le_bytes());
+    h[20..22].copy_from_slice(&1u16.to_le_bytes());
+    h[22..24].copy_from_slice(&1u16.to_le_bytes());
+    h[24..28].copy_from_slice(&RATE.to_le_bytes());
+    h[28..32].copy_from_slice(&(RATE * 2).to_le_bytes());
+    h[32..34].copy_from_slice(&2u16.to_le_bytes());
+    h[34..36].copy_from_slice(&16u16.to_le_bytes());
+    h[36..40].copy_from_slice(b"data");
+    h[40..44].copy_from_slice(&bytes.to_le_bytes());
+    h
+}
+
+/// Writes as audio arrives. The header is refreshed every few seconds, so a crash loses little of a long meeting.
+pub struct Writer {
+    f: BufWriter<File>,
+    bytes: u32,
+    since: u32,
+}
+
+impl Writer {
+    pub fn create(p: &Path) -> io::Result<Self> {
+        let mut f = BufWriter::new(File::create(p)?);
+        f.write_all(&header(0))?;
+        Ok(Self { f, bytes: 0, since: 0 })
+    }
+    pub fn push(&mut self, x: &[f32]) -> io::Result<()> {
+        for s in x {
+            self.f.write_all(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())?;
+        }
+        let n = x.len() as u32 * 2;
+        self.bytes += n;
+        self.since += n;
+        if self.since > RATE * 2 * 5 {
+            self.since = 0;
+            self.sync()?;
+        }
+        Ok(())
+    }
+    fn sync(&mut self) -> io::Result<()> {
+        self.f.seek(SeekFrom::Start(0))?;
+        self.f.write_all(&header(self.bytes))?;
+        self.f.seek(SeekFrom::End(0))?;
+        self.f.flush()
+    }
+    pub fn finish(mut self) -> io::Result<()> {
+        self.sync()
+    }
+}
+
+pub fn write(p: &Path, x: &[f32]) -> io::Result<()> {
+    let mut w = Writer::create(p)?;
+    w.push(x)?;
+    w.finish()
+}
+
+/// Reads PCM16 WAV at any rate and channel count into 16 kHz mono.
+pub fn read(p: &Path) -> io::Result<Vec<f32>> {
+    let mut b = Vec::new();
+    File::open(p)?.read_to_end(&mut b)?;
+    let bad = || io::Error::new(io::ErrorKind::InvalidData, "not a PCM WAV file");
+    if b.len() < 12 || &b[..4] != b"RIFF" || &b[8..12] != b"WAVE" {
+        return Err(bad());
+    }
+    let (mut i, mut ch, mut rate, mut fmt, mut bits) = (12, 1usize, RATE, 1u16, 16u16);
+    while i + 8 <= b.len() {
+        let len = u32::from_le_bytes(b[i + 4..i + 8].try_into().unwrap()) as usize;
+        let body = &b[i + 8..(i + 8).saturating_add(len).min(b.len())];
+        if &b[i..i + 4] == b"fmt " && body.len() >= 16 {
+            fmt = u16::from_le_bytes([body[0], body[1]]);
+            ch = u16::from_le_bytes([body[2], body[3]]).max(1) as usize;
+            rate = u32::from_le_bytes(body[4..8].try_into().unwrap());
+            bits = u16::from_le_bytes([body[14], body[15]]);
+        } else if &b[i..i + 4] == b"data" {
+            let mono: Vec<f32> = match (fmt, bits) {
+                (3, 32) => body.chunks_exact(4 * ch).map(|c| c.chunks_exact(4).map(|s| f32::from_le_bytes(s.try_into().unwrap())).sum::<f32>() / ch as f32).collect(),
+                (1 | 0xFFFE, 16) => body.chunks_exact(2 * ch).map(|c| c.chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0).sum::<f32>() / ch as f32).collect(),
+                _ => return Err(bad()),
+            };
+            return Ok(if rate == RATE { mono } else { tinyasr::lid::resample(&mono, rate, RATE) });
+        }
+        i = i.saturating_add(8).saturating_add(len + (len & 1));
+    }
+    Err(bad())
+}
+
+/// Turns a live device stream into 16 kHz mono without clicks at the block edges.
+pub struct Resampler {
+    step: f64,
+    at: f64,
+    taps: Vec<f32>,
+    hist: Vec<f32>,
+}
+
+impl Resampler {
+    pub fn new(from: u32) -> Self {
+        // windowed-sinc low-pass just under the lower Nyquist rate, then linear interpolation between samples
+        let cut = (0.45 * (RATE as f64 / from as f64).min(1.0)).min(0.45);
+        let n = if from <= RATE { 1 } else { 48 };
+        let mut taps: Vec<f32> = (0..n)
+            .map(|i| {
+                let x = i as f64 - (n - 1) as f64 / 2.0;
+                let s = if x == 0.0 { 2.0 * cut } else { (2.0 * std::f64::consts::PI * cut * x).sin() / (std::f64::consts::PI * x) };
+                let w = if n == 1 { 1.0 } else { 0.5 - 0.5 * (2.0 * std::f64::consts::PI * (i as f64 + 0.5) / n as f64).cos() };
+                (s * w) as f32
+            })
+            .collect();
+        let sum: f32 = taps.iter().sum();
+        taps.iter_mut().for_each(|t| *t /= sum);
+        Self { step: from as f64 / RATE as f64, at: 0.0, taps, hist: Vec::new() }
+    }
+    pub fn push(&mut self, x: &[f32], out: &mut Vec<f32>) {
+        self.hist.extend_from_slice(x);
+        let n = self.taps.len();
+        let fir = |h: &[f32], i: usize| h[i..i + n].iter().zip(&self.taps).map(|(a, b)| a * b).sum::<f32>();
+        while (self.at as usize) + n < self.hist.len() {
+            let i = self.at as usize;
+            let f = (self.at - i as f64) as f32;
+            let a = fir(&self.hist, i);
+            out.push(if f == 0.0 { a } else { a + (fir(&self.hist, i + 1) - a) * f });
+            self.at += self.step;
+        }
+        let done = (self.at as usize).min(self.hist.len());
+        self.hist.drain(..done);
+        self.at -= done as f64;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn round_trip_and_bad_input() {
+        let p = std::env::temp_dir().join(format!("blitz-wav-{}.wav", std::process::id()));
+        let x: Vec<f32> = (0..16000).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+        write(&p, &x).unwrap();
+        let y = read(&p).unwrap();
+        assert_eq!(x.len(), y.len());
+        assert!(x.iter().zip(&y).all(|(a, b)| (a - b).abs() < 1e-3));
+        std::fs::write(&p, b"RIFFxxxxWAVEdata\xff\xff\xff\xffab").unwrap();
+        assert!(read(&p).unwrap().len() <= 1);
+        std::fs::write(&p, b"nope").unwrap();
+        assert!(read(&p).is_err());
+        std::fs::remove_file(&p).ok();
+    }
+    #[test]
+    fn resampler_keeps_tone_and_length_in_any_block_size() {
+        for from in [8000u32, 16000, 44100, 48000] {
+            let x: Vec<f32> = (0..from).map(|i| (i as f32 / from as f32 * 440.0 * std::f32::consts::TAU).sin()).collect();
+            let mut r = Resampler::new(from);
+            let mut out = vec![];
+            for c in x.chunks(337) {
+                r.push(c, &mut out);
+            }
+            assert!((out.len() as i32 - 16000).abs() < 40, "{from}: {}", out.len());
+            let crossings = out.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+            assert!((438..=441).contains(&crossings), "{from}: {crossings}");
+            let rms = (out.iter().map(|v| v * v).sum::<f32>() / out.len() as f32).sqrt();
+            assert!((rms - 0.707).abs() < 0.02, "{from}: {rms}");
+        }
+    }
+}

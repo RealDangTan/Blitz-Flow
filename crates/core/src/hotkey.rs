@@ -1,0 +1,213 @@
+//! Which key presses mean something. The system layer feeds every key in and is told what to do and what to swallow.
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Dictate,
+    Command,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    Start(Kind),
+    /// Released: turn what was said into text.
+    Stop,
+    Cancel,
+    /// Keep listening with no key held.
+    HandsFree,
+    PasteLast,
+    Template(u8),
+    /// The hold key was only tapped: let it do its normal job.
+    Tap(String),
+}
+
+/// Keys by name: "CapsLock", "Ctrl", "Alt", "Shift", "Win", "Space", "Esc", "A".."Z", "0".."9", "F1".."F24".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Binds {
+    pub hold: Vec<String>,
+    pub hands_free: Vec<String>,
+    pub command: Vec<String>,
+    pub paste_last: Vec<String>,
+}
+
+fn v(k: &[&str]) -> Vec<String> {
+    k.iter().map(|s| s.to_string()).collect()
+}
+
+impl Default for Binds {
+    fn default() -> Self {
+        Self { hold: v(&["CapsLock"]), hands_free: v(&["Ctrl", "Win", "Space"]), command: v(&["Ctrl", "Win", "Alt"]), paste_last: v(&["Alt", "Shift", "Z"]) }
+    }
+}
+
+impl Binds {
+    /// A binding that would take over normal typing is refused.
+    pub fn check(keys: &[String]) -> Result<(), &'static str> {
+        let modifier = |k: &String| matches!(k.as_str(), "Ctrl" | "Alt" | "Shift" | "Win");
+        let alone = |k: &String| k == "CapsLock" || k == "Pause" || k == "ScrollLock" || k == "Insert" || (k.len() > 1 && k.starts_with('F') && k[1..].parse::<u8>().is_ok());
+        match keys {
+            [] => Err("Chưa có phím nào"),
+            [k] if alone(k) => Ok(()),
+            [_] => Err("Phím này dùng để gõ chữ, hãy thêm Ctrl, Alt hoặc Win"),
+            _ if keys.contains(&"Esc".into()) => Err("Esc dùng để hủy"),
+            _ if keys.iter().any(|k| modifier(k) && k != "Shift") || keys.iter().any(alone) => Ok(()),
+            _ => Err("Cần có Ctrl, Alt hoặc Win"),
+        }
+    }
+}
+
+#[derive(PartialEq)]
+enum Mode {
+    Idle,
+    Hold { since: u64, keys: Vec<String>, kind: Kind },
+    Free,
+}
+
+pub struct Machine {
+    pub binds: Binds,
+    /// Template numbers that exist, so Alt+7 still reaches the app when there is no template 7.
+    pub templates: u8,
+    down: BTreeSet<String>,
+    swallowed: BTreeSet<String>,
+    mode: Mode,
+}
+
+/// A press shorter than this is a tap, not speech.
+const TAP_MS: u64 = 250;
+
+impl Machine {
+    pub fn new(binds: Binds) -> Self {
+        Self { binds, templates: 3, down: BTreeSet::new(), swallowed: BTreeSet::new(), mode: Mode::Idle }
+    }
+    /// Listening began or ended without a key (a click on the dock, silence, an error).
+    pub fn set_listening(&mut self, on: bool) {
+        self.mode = if on { Mode::Free } else { Mode::Idle };
+    }
+    /// Forget keys the system says are up; their release was never seen (lock screen, elevated window).
+    pub fn sync(&mut self, really_down: impl Fn(&str) -> bool) {
+        self.down.retain(|k| really_down(k));
+        self.swallowed.retain(|k| really_down(k));
+    }
+    /// Returns what to do and whether the key must not reach the app.
+    pub fn key(&mut self, k: &str, down: bool, now: u64) -> (Vec<Action>, bool) {
+        if !down {
+            self.down.remove(k);
+            let eat = self.swallowed.remove(k);
+            if let Mode::Hold { since, keys, kind } = &self.mode && keys.iter().any(|x| x == k) {
+                let tap = now.saturating_sub(*since) < TAP_MS;
+                let out = match (tap, keys.len(), kind) {
+                    (true, 1, _) => vec![Action::Cancel, Action::Tap(k.into())],
+                    (true, ..) => vec![Action::Cancel],
+                    _ => vec![Action::Stop],
+                };
+                self.mode = Mode::Idle;
+                return (out, eat);
+            }
+            return (vec![], eat);
+        }
+        if !self.down.insert(k.into()) {
+            return (vec![], self.swallowed.contains(k)); // auto-repeat
+        }
+        let is = |b: &[String]| b.len() == self.down.len() && b.iter().all(|x| self.down.contains(x));
+        let (hold, free, cmd, last) = (is(&self.binds.hold), is(&self.binds.hands_free), is(&self.binds.command), is(&self.binds.paste_last));
+        let out = match &self.mode {
+            Mode::Idle if hold || cmd => {
+                let (kind, keys) = if hold { (Kind::Dictate, &self.binds.hold) } else { (Kind::Command, &self.binds.command) };
+                self.mode = Mode::Hold { since: now, keys: keys.clone(), kind };
+                vec![Action::Start(kind)]
+            }
+            Mode::Idle if free => {
+                self.mode = Mode::Free;
+                vec![Action::Start(Kind::Dictate), Action::HandsFree]
+            }
+            Mode::Idle if last => vec![Action::PasteLast],
+            Mode::Idle if self.down.len() == 2 && self.down.contains("Alt") => match k.parse::<u8>() {
+                Ok(n) if n >= 1 && n <= self.templates => vec![Action::Template(n)],
+                _ => vec![],
+            },
+            Mode::Hold { .. } | Mode::Free if k == "Esc" => {
+                self.mode = Mode::Idle;
+                vec![Action::Cancel]
+            }
+            Mode::Hold { .. } if k == "Space" => {
+                self.mode = Mode::Free;
+                vec![Action::HandsFree]
+            }
+            Mode::Free if hold || free => {
+                self.mode = Mode::Idle;
+                vec![Action::Stop]
+            }
+            _ => vec![],
+        };
+        let eat = !out.is_empty();
+        if eat {
+            self.swallowed.insert(k.into());
+        }
+        (out, eat)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Action::*;
+    fn run(m: &mut Machine, s: &[(&str, bool, u64)]) -> (Vec<Action>, Vec<bool>) {
+        let (mut a, mut e) = (vec![], vec![]);
+        for (k, d, t) in s {
+            let (x, y) = m.key(k, *d, *t);
+            a.extend(x);
+            e.push(y);
+        }
+        (a, e)
+    }
+    fn m() -> Machine {
+        Machine::new(Binds::default())
+    }
+    #[test]
+    fn hold_speak_release() {
+        let (a, e) = run(&mut m(), &[("CapsLock", true, 0), ("CapsLock", true, 30), ("CapsLock", false, 900)]);
+        assert_eq!(a, [Start(Kind::Dictate), Stop]);
+        assert_eq!(e, [true, true, true]);
+    }
+    #[test]
+    fn a_tap_is_still_caps_lock() {
+        let (a, _) = run(&mut m(), &[("CapsLock", true, 0), ("CapsLock", false, 120)]);
+        assert_eq!(a, [Start(Kind::Dictate), Cancel, Tap("CapsLock".into())]);
+    }
+    #[test]
+    fn space_locks_then_the_key_stops() {
+        let (a, e) = run(&mut m(), &[("CapsLock", true, 0), ("Space", true, 500), ("Space", false, 550), ("CapsLock", false, 600), ("A", true, 700), ("A", false, 710), ("CapsLock", true, 5000), ("CapsLock", false, 5050)]);
+        assert_eq!(a, [Start(Kind::Dictate), HandsFree, Stop]);
+        assert_eq!(e, [true, true, true, true, false, false, true, true]);
+    }
+    #[test]
+    fn escape_cancels_and_only_while_listening() {
+        let (a, e) = run(&mut m(), &[("Esc", true, 0), ("Esc", false, 1), ("CapsLock", true, 10), ("Esc", true, 400), ("Esc", false, 410), ("CapsLock", false, 800)]);
+        assert_eq!(a, [Start(Kind::Dictate), Cancel]);
+        assert_eq!(e, [false, false, true, true, true, true]);
+    }
+    #[test]
+    fn chords() {
+        let (a, e) = run(&mut m(), &[("Ctrl", true, 0), ("Win", true, 5), ("Alt", true, 10), ("Alt", false, 2000), ("Win", false, 2001), ("Ctrl", false, 2002)]);
+        assert_eq!(a, [Start(Kind::Command), Stop]);
+        assert_eq!(e, [false, false, true, true, false, false]);
+        assert_eq!(run(&mut m(), &[("Ctrl", true, 0), ("Win", true, 5), ("Space", true, 10)]).0, [Start(Kind::Dictate), HandsFree]);
+        assert_eq!(run(&mut m(), &[("Alt", true, 0), ("Shift", true, 5), ("Z", true, 10)]).0, [PasteLast]);
+        assert_eq!(run(&mut m(), &[("Alt", true, 0), ("2", true, 5), ("2", false, 9), ("9", true, 10)]).0, [Template(2)]);
+        assert!(run(&mut m(), &[("Ctrl", true, 0), ("Shift", true, 5), ("Z", true, 10), ("Ctrl", true, 11)]).0.is_empty());
+    }
+    #[test]
+    fn stuck_keys_are_forgotten() {
+        let mut x = m();
+        run(&mut x, &[("Win", true, 0)]); // Win+L: the release goes to the lock screen
+        x.sync(|_| false);
+        assert_eq!(x.key("CapsLock", true, 10).0, [Start(Kind::Dictate)]);
+    }
+    #[test]
+    fn typing_keys_are_refused_as_bindings() {
+        assert!(Binds::check(&v(&["A"])).is_err() && Binds::check(&v(&["Shift", "A"])).is_err() && Binds::check(&[]).is_err());
+        assert!(Binds::check(&v(&["F9"])).is_ok() && Binds::check(&v(&["Ctrl", "Alt"])).is_ok() && Binds::check(&v(&["CapsLock"])).is_ok());
+    }
+}
