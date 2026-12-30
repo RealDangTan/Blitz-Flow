@@ -2,6 +2,10 @@
 /dist
 /models/*
 !/models/.gitkeep
+!/models/get.sh
 .env*
 *.wav
-!/tests/**/*.wav
+!/tests/**
+node_modules
+*.jks
+*.keystore

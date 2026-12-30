@@ -1,1 +1,1 @@
-{ "bundle": { "resources": { "../models/*": "models/" } } }
+{ "bundle": { "resources": { "../models/*.*": "models/" } } }

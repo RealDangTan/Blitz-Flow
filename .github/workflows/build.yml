@@ -1,0 +1,79 @@
+name: build
+on:
+  push: { branches: [main], paths-ignore: ['**.md'] }
+  workflow_dispatch:
+    inputs: { release: { description: 'Publish as a trial release with this tag', default: '' } }
+concurrency: { group: build, cancel-in-progress: true }
+permissions: { contents: read }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0 }
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with: { path: 'models/*.*', key: "models-${{ hashFiles('models/get.sh') }}", enableCrossOsArchive: true }
+      - run: sh models/get.sh
+      - run: cargo test --release -p blitz-core
+      - name: A real recording comes out right
+        run: |
+          cargo run -q --release -p blitz-core --example bench models auto tests/audio/vi.wav | tee out.txt
+          grep -qi "$(cat tests/audio/vi.txt)" out.txt
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p /tmp/pw shots && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.56 && npx playwright install --with-deps chromium
+      - run: NODE_PATH=/tmp/pw/node_modules node tests/ui/run.cjs shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens, path: shots }
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows, args: '--bundles nsis' }
+          - { os: macos-latest, name: macos, args: '--target universal-apple-darwin --bundles dmg' }
+          - { os: ubuntu-22.04, name: linux, args: '--bundles deb,appimage' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libasound2-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with: { path: 'models/*.*', key: "models-${{ hashFiles('models/get.sh') }}", enableCrossOsArchive: true }
+      - run: sh models/get.sh
+        shell: bash
+      - uses: taiki-e/install-action@v2
+        with: { tool: tauri-cli }
+      - run: cargo tauri build --config app/tauri.desktop.json ${{ matrix.args }}
+        shell: bash
+        env: { APPLE_SIGNING_IDENTITY: '-' }
+      - name: Use the real app on this desktop
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem target/release/bundle/nsis/*.exe)[0].FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $dir = "$env:LOCALAPPDATA/BlitzFlow"; Get-ChildItem -Recurse $dir | Select-Object -ExpandProperty FullName
+          pwsh -STA -NoProfile -File tests/windows/e2e.ps1 -Exe (Get-ChildItem "$dir/blitzflow.exe").FullName -Models "$dir/models" -Out e2e
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with: { name: windows-test, path: 'e2e/*.png' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            target/**/release/bundle/nsis/*.exe
+            target/**/release/bundle/dmg/*.dmg
+            target/**/release/bundle/deb/*.deb
+            target/**/release/bundle/appimage/*.AppImage
