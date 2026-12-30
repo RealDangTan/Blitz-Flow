@@ -23,8 +23,12 @@ fn boot() -> R<Value> {
     let c = core()?;
     let s = c.store();
     let ready = c.engine.missing();
+    #[cfg(target_os = "android")]
+    let perms = os::perms();
+    #[cfg(not(target_os = "android"))]
+    let perms = Value::Null;
     Ok(json!({"settings": s.settings, "key": !flow::lock(&c.key).is_empty(), "dict": s.data.dict, "snips": s.data.snips, "notes": s.data.notes, "today": s.today(),
-        "os": std::env::consts::OS, "version": env!("CARGO_PKG_VERSION"), "missing": ready, "loose": s.history.iter().rev().take(1).find(|i| i.loose).map(light)}))
+        "os": std::env::consts::OS, "version": env!("CARGO_PKG_VERSION"), "missing": ready, "perms": perms, "loose": s.history.iter().rev().take(1).find(|i| i.loose).map(light)}))
 }
 
 /// Merges the given fields into the settings and applies them at once.

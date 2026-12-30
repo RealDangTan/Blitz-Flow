@@ -6,7 +6,9 @@ mod meet;
 mod mic;
 mod os;
 
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
+#[cfg(desktop)]
+use tauri::Manager;
 
 /// Opens the main window, or brings it forward. It is thrown away on close, which frees most of the memory.
 #[cfg(desktop)]
@@ -75,6 +77,16 @@ fn shortcuts(app: &tauri::AppHandle) {
     }
 }
 
+/// Android's button lives without the window, so events go to the window only when there is one.
+#[cfg(target_os = "android")]
+static WINDOW: std::sync::Mutex<Option<tauri::AppHandle>> = std::sync::Mutex::new(None);
+#[cfg(target_os = "android")]
+pub fn forward(name: &str, v: serde_json::Value) {
+    if let Some(h) = &*flow::lock(&WINDOW) {
+        h.emit(name, v).ok();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let b = tauri::Builder::default();
@@ -98,15 +110,18 @@ pub fn run() {
             let h = app.handle().clone();
             #[cfg(desktop)]
             dock::begin(&h, &core);
+            #[cfg(desktop)]
             let _ = core.emit.set(Box::new(move |name, v| {
-                #[cfg(desktop)]
                 if name == "state" {
                     dock::state(&v);
                 }
-                #[cfg(target_os = "android")]
-                os::tell(name, &v);
                 h.emit(name, v).ok();
             }));
+            #[cfg(target_os = "android")]
+            {
+                *flow::lock(&WINDOW) = Some(h);
+                let _ = &core;
+            }
             #[cfg(desktop)]
             {
                 use tauri::{menu::{Menu, MenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}};

@@ -1,0 +1,30 @@
+#!/bin/bash
+# Uses the real app on an emulator: open a search box, tap the button beside the keyboard, "speak", read what the box holds.
+set -u
+APK=$1; OUT=$2; mkdir -p "$OUT"; bad=0; P=vn.blitz.flow
+check() { if [ "$2" = 0 ]; then echo "ok   $1"; else echo "FAIL $1"; echo "     got: ${3:-}"; bad=1; fi; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+box() { adb shell dumpsys window windows | awk '/Window #.*BlitzFlow button/{f=1} f&&/[ m]?[fF]rame=\[/{print; exit}' | grep -oE 'frame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]' | head -1 | grep -oE '[-0-9]+' | tr '\n' ' '; }
+tap() { set -- $(box); [ $# -ge 4 ] && adb shell input tap $((($1 * ${T:-1} + $3) / (${T:-1} + 1))) $((($2 + $4) / 2)); }
+field() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml | grep -oE '<node[^>]*class="android.widget.(EditText|AutoCompleteTextView)"[^>]*>' | grep -oE ' text="[^"]*"' | head -1; }
+
+adb root >/dev/null; sleep 3; adb wait-for-device
+adb install -r "$APK" >/dev/null; check "installs" $?
+adb shell pm grant $P android.permission.RECORD_AUDIO
+adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 12; shot 1-app
+adb shell pidof $P >/dev/null; check "the app runs" $? "$(adb logcat -d -t 80 '*:E')"
+adb push tests/audio/vi.wav /data/data/$P/files/test.wav >/dev/null; adb shell "chown \$(stat -c %u:%g /data/data/$P/files) /data/data/$P/files/test.wav; restorecon /data/data/$P/files/test.wav"
+adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1; sleep 3
+shot 2-app-ready
+adb shell input keyevent HOME; sleep 2; [ -z "$(box)" ]; check "no button without a keyboard" $? "$(box)"
+adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null; sleep 6; shot 3-keyboard
+[ -n "$(box)" ]; check "the button comes with the keyboard" $? "$(adb shell dumpsys input_method | grep -E 'mInputShown|mImeWindowVis')"
+tap; sleep 3; shot 4-listening; sleep 5
+T=3 tap; sleep 5; shot 5-written
+F=$(field); echo "     field:$F"; echo "$F" | grep -qi "$(cat tests/audio/vi.txt)"; check "the words are in the box" $? "$F"
+# leave while speaking: a card instead
+tap; sleep 6; adb shell input keyevent HOME; sleep 2; T=3 tap; sleep 5; shot 6-card
+set -- $(box); [ $# -ge 4 ] && [ $(($4 - $2)) -gt 200 ]; check "a card shows text that found no field" $? "$*"
+adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1
+adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|blitz" | tail -30 > "$OUT/log.txt"; grep -A12 "FATAL EXCEPTION" "$OUT/log.txt"
+exit $bad

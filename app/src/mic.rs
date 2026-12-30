@@ -1,5 +1,4 @@
 //! Sound in: the microphone, or what the computer is playing. Always 16 kHz mono.
-use blitz_core::wav::Resampler;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
@@ -12,6 +11,7 @@ pub struct Mic {
     pub lost: Arc<Mutex<Option<String>>>,
 }
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub enum From {
     Mic(String),
     Computer,
@@ -38,6 +38,11 @@ pub fn open(from: From, sink: Sink) -> Result<Mic, String> {
     if let Ok(p) = std::env::var("BLITZFLOW_TEST_WAV") {
         return fake(sink, p);
     }
+    // only root or the app itself can put a file here
+    #[cfg(target_os = "android")]
+    if let Some(p) = Some(crate::os::dirs().0.join("test.wav")).filter(|p| p.exists()) {
+        return fake(sink, p.to_string_lossy().into());
+    }
     device::open(from, sink)
 }
 pub use device::list;
@@ -45,6 +50,7 @@ pub use device::list;
 #[cfg(not(target_os = "android"))]
 mod device {
     use super::*;
+    use blitz_core::wav::Resampler;
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{Error, ErrorKind, FromSample, SampleFormat, SizedSample};
 

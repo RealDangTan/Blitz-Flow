@@ -15,6 +15,7 @@ pub use windows::*;
 
 /// The app that had the cursor.
 #[derive(Clone, Debug, Default)]
+#[allow(dead_code)]
 pub struct Target {
     pub app: String,
     pub win: isize,

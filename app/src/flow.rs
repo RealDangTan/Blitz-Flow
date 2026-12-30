@@ -371,6 +371,7 @@ impl Core {
         }
     }
     /// Alt+1…: runs a saved template on the selected text.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn template(self: &Arc<Self>, n: usize) {
         let c = self.clone();
         std::thread::spawn(move || {

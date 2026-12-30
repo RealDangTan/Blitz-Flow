@@ -4,7 +4,7 @@ const ui = path.join(__dirname, '../../ui'), shots = process.argv[2], types = { 
 const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?')[0]); if (!fs.existsSync(p) || !p.startsWith(ui)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[p.split('.').pop()] ?? '' }); fs.createReadStream(p).pipe(r); });
 (async () => {
   await new Promise(r => srv.listen(0, r));
-  const url = `http://localhost:${srv.address().port}/`, b = await chromium.launch(), errors = [];
+  const url = `http://localhost:${srv.address().port}/`, b = await chromium.launch({ channel: process.env.CHANNEL }), errors = [];
   let n = 0;
   const open = async (file = 'index.html', size = { width: 360, height: 640 }) => {
     const p = await b.newPage({ viewport: size });
