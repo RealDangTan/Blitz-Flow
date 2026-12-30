@@ -95,12 +95,18 @@ pub fn undo() {
     combo('z');
 }
 
+/// Linux desktops already open the window menu with Alt+Space.
+#[cfg(target_os = "linux")]
+const HOLD: &[&str] = &["F9"];
+#[cfg(target_os = "macos")]
+const HOLD: &[&str] = &["Alt", "Space"];
+
 /// The combinations used here; Caps Lock cannot be held on these systems.
 pub fn fixed(b: &Binds) -> [(Vec<String>, Action); 4] {
     let v = |k: &[&str]| k.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let or = |b: &Vec<String>, d: &[&str]| if b.len() < 2 || b.iter().all(|k| matches!(k.as_str(), "Ctrl" | "Alt" | "Shift" | "Win")) { v(d) } else { b.clone() };
     [
-        (or(&b.hold, &["Alt", "Space"]), Action::Start(Kind::Dictate)),
+        (or(&b.hold, HOLD), Action::Start(Kind::Dictate)),
         (or(&b.hands_free, &["Ctrl", "Alt", "Space"]), Action::HandsFree),
         (or(&b.command, &["Alt", "Shift", "Space"]), Action::Start(Kind::Command)),
         (or(&b.paste_last, &["Alt", "Shift", "Z"]), Action::PasteLast),

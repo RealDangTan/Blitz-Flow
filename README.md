@@ -25,7 +25,7 @@ Viết bằng Rust. Nhận dạng tiếng nói bằng [TinyASR](https://github.c
 | Giữ `Ctrl Win Alt` | Ra lệnh cho AI về đoạn đang bôi đen |
 | `Alt 1` tới `Alt 9` | Chạy mẫu viết lại trên đoạn đang bôi đen |
 
-macOS và Linux giữ `Option/Alt + Space`.
+macOS giữ `Option + Space`, Linux giữ `F9`.
 
 ## Riêng tư
 

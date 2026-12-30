@@ -32,7 +32,7 @@ const again = () => draw(true);
 const nice = k => ({ CapsLock: 'Caps Lock', Win: B.os === 'macos' ? 'Cmd' : B.os === 'linux' ? 'Super' : 'Win', Alt: B.os === 'macos' ? 'Option' : 'Alt' })[k] ?? k;
 /** The shortcut that works here: Mac and Linux cannot hold a lone Caps Lock. */
 function keys(which) {
-  const b = S.binds[which], fix = { hold: ['Alt', 'Space'], hands_free: ['Ctrl', 'Alt', 'Space'], command: ['Alt', 'Shift', 'Space'], paste_last: ['Alt', 'Shift', 'Z'] };
+  const b = S.binds[which], fix = { hold: B.os === 'linux' ? ['F9'] : ['Alt', 'Space'], hands_free: ['Ctrl', 'Alt', 'Space'], command: ['Alt', 'Shift', 'Space'], paste_last: ['Alt', 'Shift', 'Z'] };
   const mods = ['Ctrl', 'Alt', 'Shift', 'Win'];
   return B.os !== 'windows' && (b.length < 2 || b.every(k => mods.includes(k))) ? fix[which] : b;
 }

@@ -11,7 +11,7 @@ Bản thử đầu tiên. Nói thay gõ, tiếng Việt và tiếng Anh, nhận 
 
 **Dùng thế nào**
 - Windows: giữ `Caps Lock`, nói, thả. Chạm nhanh vẫn bật tắt chữ hoa.
-- macOS, Linux: giữ `Option/Alt + Space`.
+- macOS: giữ `Option + Space`. Linux: giữ `F9`.
 - Android: chạm vào ô gõ chữ, nút BlitzFlow hiện cạnh bàn phím. Chạm để nói, chạm lại để viết.
 
 AI viết lại đang **tắt**. Bật ở Viết lại, AI, bằng khóa OpenRouter của bạn.
