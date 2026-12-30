@@ -87,8 +87,8 @@ impl Machine {
     }
     /// Forget keys the system says are up; their release was never seen (lock screen, elevated window).
     pub fn sync(&mut self, really_down: impl Fn(&str) -> bool) {
-        self.down.retain(|k| really_down(k));
-        self.swallowed.retain(|k| really_down(k));
+        // the system never saw a swallowed key go down, so it cannot say
+        self.down.retain(|k| self.swallowed.contains(k) || really_down(k));
     }
     /// Returns what to do and whether the key must not reach the app.
     pub fn key(&mut self, k: &str, down: bool, now: u64) -> (Vec<Action>, bool) {
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn stuck_keys_are_forgotten() {
         let mut x = m();
-        run(&mut x, &[("Win", true, 0)]); // Win+L: the release goes to the lock screen
+        run(&mut x, &[("Win", true, 0), ("L", true, 5)]); // the releases go to the lock screen
         x.sync(|_| false);
         assert_eq!(x.key("CapsLock", true, 10).0, [Start(Kind::Dictate)]);
     }

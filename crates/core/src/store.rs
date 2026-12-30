@@ -128,6 +128,15 @@ pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
+/// Hour of the day here, 0 to 23.
+pub fn hour() -> u32 {
+    chrono::Timelike::hour(&Local::now())
+}
+
+pub fn today() -> NaiveDate {
+    Local::now().date_naive()
+}
+
 fn day(ms: u64) -> NaiveDate {
     Local.timestamp_millis_opt(ms as i64).single().unwrap_or_else(Local::now).date_naive()
 }
@@ -184,7 +193,8 @@ impl Store {
         save(&self.dir.join("history.jsonl"), &b)
     }
     pub fn add(&mut self, i: Item) -> std::io::Result<()> {
-        if !i.failed {
+        // text the AI wrote from a selection was not spoken
+        if !i.failed && i.secs > 0.0 {
             let n = i.text.split_whitespace().count() as u32;
             let d = self.data.days.entry(day(i.id)).or_default();
             d.words += n;
@@ -264,7 +274,7 @@ impl Store {
         Stats { total, days, per_minute: if secs > 1.0 { (total as f32 * 60.0 / secs) as u32 } else { 0 }, streak, apps }
     }
     pub fn today(&self) -> u32 {
-        self.data.days.get(&Local::now().date_naive()).map_or(0, |d| d.words)
+        self.data.days.get(&today()).map_or(0, |d| d.words)
     }
     /// Written forms the recognizer should expect.
     pub fn hot(&self) -> Vec<String> {

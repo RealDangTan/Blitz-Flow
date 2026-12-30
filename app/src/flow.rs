@@ -1,0 +1,428 @@
+//! One dictation from the first sound to text in the other app. Runs the same on every system.
+use crate::{mic, os};
+use blitz_core::{asr::{self, Engine, Transcript}, hotkey::Kind, llm::{self, Client, Task, Tone}, store::{self, Item, Store}, text};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, mpsc};
+use std::time::{Duration, Instant};
+
+const SR: usize = 16_000;
+/// People let go of the key while still finishing the last syllable.
+const AFTER: Duration = Duration::from_millis(180);
+const LONGEST: Duration = Duration::from_secs(20 * 60);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Ctl {
+    Stop,
+    Cancel,
+    Free,
+}
+
+struct Now {
+    id: u64,
+    ctl: mpsc::Sender<Ctl>,
+}
+
+pub struct Core {
+    pub store: Mutex<Store>,
+    pub engine: Engine,
+    now: Mutex<Option<Now>>,
+    ids: AtomicU64,
+    /// Somebody is looking at the listening screen, so words are worth decoding live.
+    pub watched: AtomicBool,
+    pub key: Mutex<String>,
+    pub meeting: Mutex<Option<crate::meet::Running>>,
+    pub emit: OnceLock<Box<dyn Fn(&str, Value) + Send + Sync>>,
+}
+
+static CORE: OnceLock<Arc<Core>> = OnceLock::new();
+
+/// Opens the one shared state. Later calls return the same.
+pub fn core(data: &Path, models: &Path) -> Arc<Core> {
+    CORE.get_or_init(|| {
+        let store = Store::open(data).or_else(|_| Store::open(std::env::temp_dir().join("BlitzFlow"))).expect("no folder to write to");
+        let key = os::unseal(&std::fs::read(store.dir().join("key")).unwrap_or_default());
+        let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), key: Mutex::new(key), meeting: Mutex::default(), emit: OnceLock::new() });
+        c.store().purge(store::now()).ok();
+        let e = c.clone();
+        // the first dictation should not wait for the model to load
+        std::thread::spawn(move || {
+            e.engine.models(if e.store().settings.lang == asr::Lang::En { "en" } else { "vi" }).ok();
+        });
+        c
+    })
+    .clone()
+}
+
+pub fn get() -> Option<Arc<Core>> {
+    CORE.get().cloned()
+}
+
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What the brain hands back: everything recorded, levelled, and its words.
+type Heard = Result<(Vec<f32>, Transcript), String>;
+
+impl Core {
+    pub fn store(&self) -> MutexGuard<'_, Store> {
+        lock(&self.store)
+    }
+    pub fn say(&self, name: &str, v: Value) {
+        if let Some(f) = self.emit.get() {
+            f(name, v);
+        }
+    }
+    pub fn set_key(&self, k: &str) -> Result<(), String> {
+        let k = k.trim();
+        let p = self.store().dir().join("key");
+        if k.is_empty() {
+            std::fs::remove_file(p).ok();
+        } else {
+            let b = os::seal(k)?;
+            std::fs::write(&p, b).map_err(|e| e.to_string())?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).ok();
+            }
+        }
+        *lock(&self.key) = k.into();
+        Ok(())
+    }
+    /// The AI, only if the user turned it on and it can work.
+    pub fn ai(&self) -> Result<Client, &'static str> {
+        let s = self.store().settings.clone();
+        let key = lock(&self.key).clone();
+        if !s.ai {
+            Err("Bật AI ở mục Viết lại để dùng phần này.")
+        } else if key.is_empty() {
+            Err("Chưa có khóa OpenRouter. Thêm ở mục Viết lại.")
+        } else if s.model.is_empty() {
+            Err("Chưa chọn model AI. Chọn ở mục Viết lại.")
+        } else {
+            let base = std::env::var("BLITZFLOW_TEST_LLM").unwrap_or(llm::OPENROUTER.into());
+            Ok(Client { base, key, model: s.model, think_off: s.think_off })
+        }
+    }
+    pub fn listening(&self) -> bool {
+        lock(&self.now).is_some()
+    }
+
+    pub fn start(self: &Arc<Self>, kind: Kind, free: bool) {
+        let mut now = lock(&self.now);
+        if now.is_some() {
+            return;
+        }
+        let id = self.ids.fetch_add(1, SeqCst);
+        let (ctl, rx) = mpsc::channel();
+        *now = Some(Now { id, ctl });
+        drop(now);
+        let c = self.clone();
+        std::thread::spawn(move || {
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c.run(id, kind, free, rx)));
+            c.end(id);
+            if r.is_err() {
+                c.phase(id, json!({"phase": "error", "text": "Có lỗi khi ghi. Thử nói lại."}));
+            }
+        });
+    }
+    fn send(&self, x: Ctl) {
+        if let Some(n) = &*lock(&self.now) {
+            n.ctl.send(x).ok();
+        }
+    }
+    pub fn stop(&self) {
+        self.send(Ctl::Stop)
+    }
+    pub fn cancel(&self) {
+        self.send(Ctl::Cancel)
+    }
+    pub fn hands_free(&self) {
+        self.send(Ctl::Free)
+    }
+    fn end(&self, id: u64) {
+        let mut n = lock(&self.now);
+        if n.as_ref().is_some_and(|n| n.id == id) {
+            *n = None;
+            drop(n);
+            os::listening(false);
+        }
+    }
+    /// Tells the screens, unless a newer dictation already owns them.
+    fn phase(&self, id: u64, mut v: Value) {
+        if lock(&self.now).as_ref().is_some_and(|n| n.id != id) && v["phase"] != "loose" {
+            return;
+        }
+        v["session"] = id.into();
+        self.say("state", v);
+    }
+
+    fn run(self: &Arc<Self>, id: u64, kind: Kind, free: bool, ctl: mpsc::Receiver<Ctl>) {
+        let to = os::target();
+        let command = kind == Kind::Command;
+        if command && let Err(e) = self.ai() {
+            return self.phase(id, json!({"phase": "error", "text": e}));
+        }
+        let buf: Arc<Mutex<Vec<f32>>> = Arc::default();
+        let b = buf.clone();
+        let name = self.store().settings.mic.clone();
+        let mic = match mic::open(mic::From::Mic(name), Box::new(move |x| lock(&b).extend_from_slice(x))) {
+            Ok(m) => m,
+            Err(e) => return self.phase(id, json!({"phase": "error", "text": e, "mic": true})),
+        };
+        let show = |free: bool| self.phase(id, json!({"phase": "listening", "free": free, "command": command, "app": to.app}));
+        show(free);
+        let (done, brain) = self.think(buf.clone());
+        let begin = Instant::now();
+        let mut at = 0;
+        let cancelled = loop {
+            match ctl.recv_timeout(Duration::from_millis(50)) {
+                Ok(Ctl::Cancel) => break true,
+                Ok(Ctl::Stop) => break false,
+                Ok(Ctl::Free) => {
+                    show(true);
+                }
+                Err(_) => {}
+            }
+            if begin.elapsed() > LONGEST || lock(&mic.lost).is_some() {
+                break false;
+            }
+            let x = lock(&buf);
+            let new = &x[at.min(x.len())..];
+            let rms = (new.iter().map(|v| v * v).sum::<f32>() / new.len().max(1) as f32).sqrt();
+            at = x.len();
+            drop(x);
+            self.say("level", json!(rms));
+        };
+        if cancelled {
+            done.store(2, SeqCst);
+            self.end(id);
+            return self.phase(id, json!({"phase": "idle"}));
+        }
+        std::thread::sleep(AFTER);
+        let lost = lock(&mic.lost).clone();
+        drop(mic);
+        done.store(1, SeqCst);
+        // from here a new dictation may begin while this one is still being written
+        self.phase(id, json!({"phase": "writing"}));
+        self.end(id);
+        let heard = brain.join().unwrap_or(Err("Bộ nhận dạng gặp lỗi.".into()));
+        let peak = lock(&buf).iter().fold(0f32, |a, v| a.max(v.abs()));
+        match heard {
+            Err(e) => self.phase(id, json!({"phase": "error", "text": e})),
+            Ok((_, t)) if t.words.is_empty() && peak < 0.012 => self.phase(id, json!({"phase": "error", "text": lost.unwrap_or("Không nghe thấy tiếng.".into()), "mic": true})),
+            Ok((audio, t)) if command => self.command(id, &to, &audio, t),
+            Ok((audio, t)) => self.finish(id, &to, &audio, t),
+        }
+    }
+
+    /// Decodes on the side while the microphone fills `buf`. The flag: 0 go on, 1 finish, 2 throw away.
+    fn think(self: &Arc<Self>, buf: Arc<Mutex<Vec<f32>>>) -> (Arc<AtomicU64>, std::thread::JoinHandle<Heard>) {
+        let done = Arc::new(AtomicU64::new(0));
+        let (c, d) = (self.clone(), done.clone());
+        let h = std::thread::spawn(move || -> Heard {
+            let (want, hot) = { let s = c.store(); (s.settings.lang, s.hot()) };
+            let missing = c.engine.missing();
+            if !missing.is_empty() {
+                return Err(format!("Thiếu file nhận dạng: {}. Cài lại BlitzFlow.", missing.join(", ")));
+            }
+            let copy = |from: usize| { let b = lock(&buf); b[from.min(b.len())..].to_vec() };
+            // the language needs a couple of seconds of speech to be sure
+            let mut live_at = 0;
+            let first = if want == asr::Lang::En { "en" } else { "vi" };
+            let live_model = c.watched.load(SeqCst).then(|| c.engine.models(first)).transpose()?;
+            let mut live = live_model.as_deref().and_then(|m| asr::Live::new(m, first).ok());
+            let show = |live: &mut Option<asr::Live>, at: &mut usize| {
+                if let Some(l) = live {
+                    let x = copy(*at);
+                    *at += x.len();
+                    if l.push(&x) {
+                        c.say("live", json!(l.words(&lock(&buf), 14)));
+                    }
+                }
+            };
+            while d.load(SeqCst) == 0 && lock(&buf).len() < SR * 5 / 2 {
+                std::thread::sleep(Duration::from_millis(60));
+                show(&mut live, &mut live_at);
+            }
+            if d.load(SeqCst) == 2 {
+                return Ok(Default::default());
+            }
+            if d.load(SeqCst) == 1 && lock(&buf).len() < SR * 5 / 2 {
+                let x = asr::level(&copy(0));
+                let t = c.engine.transcribe(&x, want, &hot)?;
+                return Ok((x, t));
+            }
+            let mut all = copy(0);
+            let g = asr::gain(&all);
+            all.iter_mut().for_each(|v| *v = (*v * g).clamp(-1.0, 1.0));
+            let lang = c.engine.pick(&all, want);
+            let m = c.engine.models(lang)?;
+            let mut dec = asr::Decoder::new(&m, lang, &hot)?;
+            dec.push(&all);
+            loop {
+                let state = d.load(SeqCst);
+                if state == 2 {
+                    return Ok(Default::default());
+                }
+                let mut x = copy(all.len());
+                x.iter_mut().for_each(|v| *v = (*v * g).clamp(-1.0, 1.0));
+                dec.push(&x);
+                all.extend(x);
+                if state == 1 {
+                    break;
+                }
+                show(&mut live, &mut live_at);
+                std::thread::sleep(Duration::from_millis(120));
+            }
+            let t = dec.finish(&all);
+            Ok((all, t))
+        });
+        (done, h)
+    }
+
+    /// Raw words to finished text. The second value says whether the AI did it, the third why it could not.
+    pub fn polish(&self, t: &Transcript, app: &str) -> (String, bool, Option<String>) {
+        let (s, dict, snips) = { let s = self.store(); (s.settings.clone(), s.data.dict.clone(), s.data.snips.clone()) };
+        let tone = s.tones.get(app).or(s.tones.get("*")).copied().unwrap_or_default();
+        let raw = t.text();
+        let exact = tone == Tone::Raw || s.level == 0;
+        let mut out = text::clean(&raw, (!exact).then_some(s.rules), &dict, &snips);
+        if exact || out.is_empty() {
+            return (out, false, None);
+        }
+        let same = |a: &str, b: &str| store::plain(a.trim_matches(|c: char| !c.is_alphanumeric())) == store::plain(b.trim());
+        let snippet = snips.iter().any(|p| same(&raw, &p.from));
+        if s.ai && s.level >= 2 && !snippet {
+            let terms: Vec<String> = dict.iter().map(|p| p.to.clone()).collect();
+            match self.ai().map_err(String::from).and_then(|c| c.run(&Task::Tidy { tone, strong: s.level >= 3 }, &out, &terms, llm::PATIENCE)) {
+                Ok(x) => return (x, true, None),
+                Err(e) => return (out, false, Some(e)),
+            }
+        }
+        if tone == Tone::Casual && !snippet && out.ends_with('.') && !out.ends_with("..") {
+            out.pop();
+        }
+        (out, false, None)
+    }
+
+    fn keep(&self, mut i: Item, audio: &[f32]) -> u64 {
+        let mut s = self.store();
+        i.id = store::now().max(s.history.last().map_or(0, |l| l.id + 1));
+        i.audio = !audio.is_empty() && (s.settings.audio_days > 0 || i.failed) && blitz_core::wav::write(&s.audio(i.id), audio).is_ok();
+        i.secs = audio.len() as f32 / SR as f32;
+        let id = i.id;
+        if let Err(e) = s.add(i) {
+            eprintln!("history: {e}");
+        }
+        id
+    }
+
+    fn finish(&self, id: u64, to: &os::Target, audio: &[f32], t: Transcript) {
+        let (text, ai, why) = self.polish(&t, &to.app);
+        let base = Item { app: to.app.clone(), words: t.words, lang: t.lang, ..Default::default() };
+        if text.is_empty() {
+            let item = self.keep(Item { failed: true, ..base }, audio);
+            self.say("history", json!(null));
+            return self.phase(id, json!({"phase": "error", "text": "Chưa nghe ra đoạn này.", "item": item}));
+        }
+        self.deliver(id, to, text, ai, why, base, audio)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn deliver(&self, id: u64, to: &os::Target, text: String, ai: bool, why: Option<String>, base: Item, audio: &[f32]) {
+        let how = if to.own { os::Paste::Done } else { os::paste(&text, to) };
+        let loose = how != os::Paste::Done;
+        let words = text.split_whitespace().count();
+        let item = self.keep(Item { text: text.clone(), ai, loose, ..base }, audio);
+        self.say("history", json!(null));
+        if to.own {
+            // spoken inside BlitzFlow itself: its own page puts the text where the cursor is
+            self.say("insert", json!(text));
+        }
+        let mut v = json!({"phase": if loose { "loose" } else { "done" }, "item": item, "text": text, "words": words, "app": to.app, "ai": ai, "note": why, "own": to.own});
+        if loose {
+            v["why"] = match how {
+                os::Paste::Moved => "Bạn đã chuyển sang app khác",
+                os::Paste::Locked => "App này chạy quyền quản trị nên không dán được",
+                _ => "Chưa có ô nào để dán",
+            }.into();
+        }
+        self.phase(id, v);
+    }
+
+    /// Spoken order about the selected text.
+    fn command(&self, id: u64, to: &os::Target, audio: &[f32], t: Transcript) {
+        let said = t.text();
+        if said.is_empty() {
+            return self.phase(id, json!({"phase": "error", "text": "Chưa nghe ra lệnh."}));
+        }
+        let picked = os::selection(to).unwrap_or_default();
+        self.rewrite(id, to, &Task::Command(&said), &picked, Item { app: to.app.clone(), words: t.words.clone(), lang: t.lang.clone(), ..Default::default() }, audio)
+    }
+    fn rewrite(&self, id: u64, to: &os::Target, task: &Task, picked: &str, base: Item, audio: &[f32]) {
+        let hot = self.store().hot();
+        match self.ai().map_err(String::from).and_then(|c| c.run(task, picked, &hot, Duration::from_secs(30))) {
+            Ok(x) => self.deliver(id, to, x, true, None, base, audio),
+            Err(e) => self.phase(id, json!({"phase": "error", "text": e})),
+        }
+    }
+    /// Alt+1…: runs a saved template on the selected text.
+    pub fn template(self: &Arc<Self>, n: usize) {
+        let c = self.clone();
+        std::thread::spawn(move || {
+            let id = c.ids.fetch_add(1, SeqCst);
+            let Some(t) = c.store().settings.templates.get(n).cloned() else { return };
+            if let Err(e) = c.ai() {
+                return c.phase(id, json!({"phase": "error", "text": e}));
+            }
+            let to = os::target();
+            let Some(picked) = os::selection(&to).filter(|s| !s.trim().is_empty()) else {
+                return c.phase(id, json!({"phase": "error", "text": "Bôi đen chữ trước rồi bấm lại."}));
+            };
+            c.phase(id, json!({"phase": "writing", "name": t.name}));
+            c.rewrite(id, &to, &Task::Template(&t.what), &picked, Item { app: to.app.clone(), ..Default::default() }, &[]);
+        });
+    }
+
+    /// Puts an earlier text where the cursor is now. `None` means the latest one.
+    pub fn paste_again(self: &Arc<Self>, item: Option<u64>) {
+        let c = self.clone();
+        std::thread::spawn(move || {
+            let found = { let s = c.store(); s.history.iter().rev().find(|i| !i.failed && item.is_none_or(|x| x == i.id)).map(|i| (i.id, i.text.clone())) };
+            let Some((item, text)) = found else { return };
+            let to = os::target();
+            let id = c.ids.fetch_add(1, SeqCst);
+            let ok = !to.own && os::paste(&text, &to) == os::Paste::Done;
+            c.store().edit(item, |i| i.loose = !ok && i.loose).ok();
+            c.say("history", json!(null));
+            let n = text.split_whitespace().count();
+            c.phase(id, if ok { json!({"phase": "done", "item": item, "text": text, "words": n, "app": to.app}) } else { json!({"phase": "loose", "item": item, "text": text, "words": n, "why": "Chưa có ô nào để dán"}) });
+        });
+    }
+
+    /// Runs recognition again on a kept recording.
+    pub fn retry(&self, item: u64) -> Result<(), String> {
+        let (p, app, want, hot, failed) = {
+            let s = self.store();
+            let i = s.history.iter().find(|i| i.id == item).ok_or("Không còn câu này.")?;
+            (s.audio(item), i.app.clone(), s.settings.lang, s.hot(), i.failed)
+        };
+        let x = asr::level(&blitz_core::wav::read(&p).map_err(|_| "Bản ghi âm không còn.")?);
+        let t = self.engine.transcribe(&x, want, &hot)?;
+        let (text, ai, why) = self.polish(&t, &app);
+        if text.is_empty() {
+            return Err("Vẫn chưa nghe ra. Thử nói lại gần micro hơn.".into());
+        }
+        self.store().edit(item, |i| {
+            (i.text, i.ai, i.words, i.lang) = (text, ai, t.words, t.lang);
+            i.failed = false;
+            i.loose |= failed;
+        }).map_err(|e| e.to_string())?;
+        self.say("history", json!(null));
+        why.map_or(Ok(()), Err)
+    }
+}
