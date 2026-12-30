@@ -64,14 +64,15 @@ box.addEventListener('pointerdown', e => {
   moved = false;
   if (e.button === 0 && e.target.closest('.grab') && !e.target.closest('.ib')) grab = { x: e.clientX, y: e.clientY, id: e.pointerId };
 });
-box.addEventListener('pointermove', e => {
+// on the window: a quick hand leaves the small button before the first move arrives
+window.addEventListener('pointermove', e => {
   if (!grab || moved || Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 5) return;
   moved = true;
   box.setPointerCapture(grab.id);
   dock('drag', grab.x, grab.y);
 });
 const drop = () => { if (moved && grab) dock('drop'); grab = null; };
-box.addEventListener('pointerup', drop);
-box.addEventListener('pointercancel', drop);
+window.addEventListener('pointerup', drop);
+window.addEventListener('pointercancel', drop);
 window.addEventListener('contextmenu', e => e.preventDefault());
 document.fonts.ready.then(() => set(s));

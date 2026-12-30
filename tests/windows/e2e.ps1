@@ -105,6 +105,17 @@ if ($w -match '(\d+)x(\d+) at (-?\d+),(-?\d+)') {
 $d = (Get-Content "$data/settings.json" -Raw | ConvertFrom-Json).dock
 Check 'dragging moves it to the left edge' ($d.edge -eq 'left') ($d | ConvertTo-Json -Compress)
 
+# 8: click the button to start, click the square to stop; the text still goes to the window behind it
+function Click($x, $y) { [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 250; [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+[W]::Front('TargetB'); $before = (Text 'TargetB').Length
+[W]::SetCursorPos(3, [int](([W]::Of($app.Id) -match $small | Select-Object -First 1) -replace '.*,(-?\d+)$', '$1') + 26) | Out-Null; $t = Until 4 { [bool]([W]::Of($app.Id) -match $small) }
+if ((([W]::Of($app.Id) -match $small) | Select-Object -First 1) -match '(\d+)x(\d+) at (-?\d+),(-?\d+)') { Click ([int]$Matches[3] + 38) ([int]$Matches[4] + 26) }
+Start-Sleep 5; Shot '8-free'
+$w = [W]::Of($app.Id) -notmatch '^(16x16|3\d\dx6\d\d) at' | Select-Object -First 1
+if ($w -match '(\d+)x(\d+) at (-?\d+),(-?\d+)') { Click ([int]$Matches[3] + [int]$Matches[1] - 36) ([int]$Matches[4] + 32) }
+$t = Until 10 { (Text 'TargetB').Length -gt $before }; Shot '9-free-pasted'
+Check 'clicking the button to talk and to stop' ($t -ge 0) "$w; $(Text 'TargetB')"
+
 $all = Get-CimInstance Win32_Process; $ids = @($app.Id); do { $n = $ids.Count; $ids += @($all | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | ForEach-Object ProcessId) } while ($ids.Count -gt $n)
 $ids | ForEach-Object { Get-Process -Id $_ -ErrorAction Ignore } | ForEach-Object { Write-Host ("     memory {0}: {1:n0} MB" -f $_.Name, ($_.PrivateMemorySize64 / 1MB)) }
 Check 'the app is still running' (-not $app.HasExited) $app.ExitCode

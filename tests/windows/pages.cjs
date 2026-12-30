@@ -2,7 +2,8 @@
 const { chromium } = require('playwright'), assert = require('assert'), out = process.argv[2];
 (async () => {
   const b = await chromium.connectOverCDP('http://127.0.0.1:9222');
-  const p = b.contexts().flatMap(c => c.pages()).find(p => p.url().includes('index.html'));
+  const p = b.contexts().flatMap(c => c.pages()).find(p => !p.url().includes('dock.html'));
+  if (!p) throw new Error('no main page among: ' + b.contexts().flatMap(c => c.pages()).map(p => p.url()).join(', '));
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   let n = 0;
   const see = async (name, text) => { await p.getByText(text).first().waitFor({ timeout: 8000 }); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/page-${++n}-${name}.png` }); assert.equal(await p.getByText('Có lỗi').count(), 0, name); console.log('ok   page ' + name); };
