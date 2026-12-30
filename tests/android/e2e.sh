@@ -15,6 +15,9 @@ field() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell ca
 # emulators can be slow: wait until this many texts are in history. Reading the screen with uiautomator would switch our service off meanwhile.
 said() { for _ in $(seq 40); do [ "$(adb shell "cat /data/data/$P/files/history.jsonl 2>/dev/null | wc -l" | tr -d ' \r')" -ge "$1" ] && break; sleep 1; done; sleep 2; }
 
+# opens a search box and waits for Android's own keyboard; only then is a missing button our fault
+search() { for _ in 1 2 3 4 5 6; do adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null 2>&1; sleep 6; adb shell dumpsys input_method | grep -q mInputShown=true && return; adb shell input keyevent HOME; sleep 2; done; }
+
 adb root >/dev/null; sleep 3; adb wait-for-device
 timeout 180 adb install -r "$APK" >/dev/null; check "installs" $?
 adb shell pm grant $P android.permission.RECORD_AUDIO
@@ -24,7 +27,7 @@ adb push tests/audio/vi.wav /data/data/$P/files/test.wav >/dev/null; adb shell "
 adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1; sleep 3
 shot 2-app-ready
 adb shell input keyevent HOME; sleep 2; [ -z "$(box)" ]; check "no button without a keyboard" $? "$(box)"
-adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null; sleep 6; shot 3-keyboard
+search; shot 3-keyboard
 [ -n "$(box)" ]; check "the button comes with the keyboard" $? "$(adb shell dumpsys input_method | grep -E 'mInputShown|mImeWindowVis')"
 tap; sleep 3; shot 4-listening; sleep 5
 T=3 tap; said 1; shot 5-written
@@ -34,7 +37,7 @@ tap; sleep 6; adb shell input keyevent HOME; sleep 2; T=3 tap; said 2; shot 6-ca
 set -- $(box); [ $# -ge 4 ] && [ $(($4 - $2)) -gt 200 ]; check "a card shows text that found no field" $? "$*"
 # the recording above stood in for the microphone; now make sure Android lets the real one through while another app is in front
 adb shell rm /data/data/$P/files/test.wav; adb shell settings put secure enabled_accessibility_services '""'; sleep 2; adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; sleep 4
-adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null; sleep 5
+search
 adb logcat -c; echo "     button at $(box)"; tap; sleep 1; shot 7-microphone
 M=$(adb shell dumpsys audio | grep -E "pack:$P" | tail -1); echo "     $M"
 echo "$M" | grep -q "not silenced"; check "the microphone is not muted in the background" $? "$(adb shell dumpsys audio | grep -iE "$P|silenced|RecordActivity" -A3 | tail -12)"
