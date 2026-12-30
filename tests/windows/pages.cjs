@@ -1,0 +1,25 @@
+// Walks through every page of the running app, with its real Rust side, over WebView2's debugging port.
+const { chromium } = require('playwright'), assert = require('assert'), out = process.argv[2];
+(async () => {
+  const b = await chromium.connectOverCDP('http://127.0.0.1:9222');
+  const p = b.contexts().flatMap(c => c.pages()).find(p => p.url().includes('index.html'));
+  const errors = []; p.on('pageerror', e => errors.push(String(e)));
+  let n = 0;
+  const see = async (name, text) => { await p.getByText(text).first().waitFor({ timeout: 8000 }); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/page-${++n}-${name}.png` }); assert.equal(await p.getByText('Có lỗi').count(), 0, name); console.log('ok   page ' + name); };
+  const tap = t => p.getByRole('button', { name: t }).first().click();
+  await see('home', 'Cảnh sát'); await p.locator('.it .o').first().click(); await see('detail', 'Nhận dạng lại');
+  await p.getByRole('button', { name: 'Nhận dạng lại' }).click(); await p.waitForTimeout(2500); assert.equal(await p.locator('textarea').inputValue(), 'Cảnh sát cho biết thi thể này nhân đã ở đó được khoảng một ngày.'); console.log('ok   recognise again');
+  await p.getByRole('button', { name: 'Nghe lại' }).click(); await p.waitForTimeout(1200); assert.deepEqual(await p.locator('.toast').allTextContents(), []); console.log('ok   play the recording');
+  await tap(/Quay lại/); await tap('Mở toàn bộ lịch sử'); await p.locator('#find').fill('canh sat'); await p.waitForTimeout(400); assert.equal(await p.locator('.it').count(), 1); console.log('ok   search without accents');
+  await tap(/Quay lại/); await tap('Thống kê'); await see('stats', 'từ bạn đã nói'); await tap(/Quay lại/);
+  await tap('Cài đặt'); await see('settings', 'Giữ bản ghi âm'); await tap(/Quay lại/);
+  await p.locator('.nav button').nth(1).click(); await see('notes', 'Lưu ghi chú'); await tap('Cuộc họp'); await see('meetings', 'Ghi cuộc họp');
+  await p.getByText('Ghi cuộc họp').click(); await p.getByText('Bấm để dừng').waitFor(); await p.waitForTimeout(7000); await p.getByText('Bấm để dừng').click(); await p.waitForTimeout(500);
+  await p.locator('ul li button').first().click(); await p.getByText('Bạn nói').waitFor({ timeout: 20000 }); await tap('Lời thoại'); await see('meeting', 'Cảnh sát'); await tap(/Quay lại/);
+  await p.locator('.nav button').nth(2).click(); await p.getByPlaceholder('đíp loi').fill('thi thể'); await p.getByPlaceholder('deploy').fill('THI THỂ'); await tap('Thêm từ'); await see('words', 'THI THỂ'); await p.locator('.row .ib').click();
+  await p.locator('.nav button').nth(3).click(); await see('tidy', 'Tự xuống dòng'); await tap('AI'); await p.locator('.mrow').first().waitFor({ timeout: 20000 }); await see('ai', 'Đáng tiền');
+  console.log('     first models: ' + (await p.locator('.mrow').evaluateAll(l => l.slice(0, 5).map(e => e.innerText.replace(/\n/g, ' ')))).join(' | '));
+  assert.equal(await p.locator('.sw').isChecked(), false); console.log('ok   AI is off');
+  await p.locator('.nav button').nth(0).click(); await p.waitForTimeout(300); assert.deepEqual(errors, []);
+  await b.close();
+})().catch(e => { console.log('FAIL pages: ' + e.message.slice(0, 600)); process.exit(1); });

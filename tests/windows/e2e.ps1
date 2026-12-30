@@ -35,10 +35,10 @@ function Check($name, $ok, $got) { if ($ok) { Write-Host "ok   $name" } else { $
 function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$Out/$n.png"); $g.Dispose() }
 function Target($name, $kind, $x) { Start-Process pwsh -ArgumentList '-STA', '-NoProfile', '-WindowStyle', 'Hidden', '-File', "$PSScriptRoot/target.ps1", $name, $kind, "$Out/$name.txt", $x | Out-Null; for ($i = 0; $i -lt 60 -and [W]::FindWindow($null, $name) -eq 0; $i++) { Start-Sleep -Milliseconds 250 }; Start-Sleep -Milliseconds 500; [W]::Front($name); Start-Sleep -Milliseconds 400 }
 function Text($name) { if (Test-Path "$Out/$name.txt") { [IO.File]::ReadAllText("$Out/$name.txt") } else { '' } }
-function History { @(Get-Content "$data/history.jsonl" -Encoding utf8 -ErrorAction Ignore | ForEach-Object { $_ | ConvertFrom-Json }) }
+function Hist { @(Get-Content "$data/history.jsonl" -Encoding utf8 -ErrorAction Ignore | ForEach-Object { $_ | ConvertFrom-Json }) }
 function Until($secs, $f) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $secs) { if (& $f) { return $t.Elapsed.TotalSeconds }; Start-Sleep -Milliseconds 40 }; -1 }
 
-$env:BLITZFLOW_DATA = $data; $env:BLITZFLOW_MODELS = $Models; $env:BLITZFLOW_TEST_WAV = "$root/tests/audio/vi.wav"
+$env:BLITZFLOW_DATA = $data; $env:BLITZFLOW_MODELS = $Models; $env:BLITZFLOW_TEST_WAV = "$root/tests/audio/vi.wav"; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
 $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr.txt"
 $t = Until 40 { [W]::Of($app.Id) -match '^36\dx64' -or [W]::Of($app.Id) -match '^\d{3}x\d{3} ' }
 Start-Sleep 3; Shot '1-main'
@@ -58,7 +58,9 @@ Check 'the words are pasted' ($said.Split(' ').Count -ge 8) $said
 Write-Host "     text: $said"
 Check 'the clipboard is given back' ([Windows.Forms.Clipboard]::GetText() -eq 'KEEP ME') ([Windows.Forms.Clipboard]::GetText())
 Check 'Caps Lock did not switch on' ([Console]::CapsLock -eq $caps) ([Console]::CapsLock)
-Check 'history has it' ((History).Count -eq 1 -and -not (History)[0].loose) (Get-Content "$data/history.jsonl" -ErrorAction Ignore)
+Check 'history has it' ((Hist).Count -eq 1 -and -not (Hist)[0].loose) (Get-Content "$data/history.jsonl" -ErrorAction Ignore)
+
+node "$PSScriptRoot/pages.cjs" $Out; if ($LASTEXITCODE) { $bad++ }
 
 # 2: a short tap is still Caps Lock
 Start-Sleep 5; [W]::Key(0x14, $false); Start-Sleep -Milliseconds 60; [W]::Key(0x14, $true); Start-Sleep -Milliseconds 900
@@ -68,16 +70,16 @@ Check 'a tap still toggles Caps Lock' ([Console]::CapsLock -ne $caps) ([Console]
 # 3: another app comes to the front while speaking: nothing is pasted there, a panel shows the text
 Target 'TargetB' 'text' 560; [W]::Front('TargetA'); Start-Sleep -Milliseconds 400
 [W]::Key(0x14, $false); Start-Sleep 5; [W]::Front('TargetB'); Start-Sleep 1; [W]::Key(0x14, $true)
-$t = Until 12 { (History).Count -eq 2 }; Start-Sleep 1; Shot '4-moved'
+$t = Until 12 { (Hist).Count -eq 2 }; Start-Sleep 1; Shot '4-moved'
 Check 'nothing lands in the other app' ((Text 'TargetB') -eq '' -and (Text 'TargetA') -eq $said) (Text 'TargetB')
-Check 'it is kept as not pasted' ((History)[-1].loose) ((History)[-1] | ConvertTo-Json -Compress)
+Check 'it is kept as not pasted' ((Hist)[-1].loose) ((Hist)[-1] | ConvertTo-Json -Compress)
 Check 'the panel is on screen' ([bool]([W]::Of($app.Id) -match '^3[23]\dx')) ([W]::Of($app.Id) -join '; ')
 Check 'the panel did not steal the cursor' ([W]::Title() -eq 'TargetB') ([W]::Title())
 
 # 4: nothing there takes text
 Target 'TargetC' 'button' 100
-[W]::Key(0x14, $false); Start-Sleep 5; [W]::Key(0x14, $true); $t = Until 12 { (History).Count -eq 3 }; Start-Sleep 1; Shot '5-nowhere'
-Check 'a button is not a field' ((History)[-1].loose) ((History)[-1] | ConvertTo-Json -Compress)
+[W]::Key(0x14, $false); Start-Sleep 5; [W]::Key(0x14, $true); $t = Until 12 { (Hist).Count -eq 3 }; Start-Sleep 1; Shot '5-nowhere'
+Check 'a button is not a field' ((Hist)[-1].loose) ((Hist)[-1] | ConvertTo-Json -Compress)
 Check 'the clipboard survived all of it' ([Windows.Forms.Clipboard]::GetText() -eq 'KEEP ME') ([Windows.Forms.Clipboard]::GetText())
 
 # 5: Alt+Shift+Z puts the last text where the cursor is

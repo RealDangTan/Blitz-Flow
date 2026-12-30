@@ -149,7 +149,7 @@ const pages = {
     return [bar(), h('section', { class: 'pg' },
       h('div', { style: 'flex:none;height:44px;display:flex;align-items:center;justify-content:space-between' },
         h('button', { class: 'link h', style: 'font-size:22px;font-weight:750;color:var(--fg)', 'aria-label': 'Mở toàn bộ lịch sử', onclick: () => go('history') }, recent || !items.length ? 'Hôm nay' : 'Gần đây', icon('next', 20, 2.2)),
-        h('button', { class: 'link', 'aria-label': 'Thống kê', onclick: () => go('stats') }, `${num(today.words)} từ`, icon('next', 16))),
+        h('button', { class: 'link', 'aria-label': 'Thống kê', onclick: () => go('stats') }, `${num(today)} từ`, icon('next', 16))),
       items.length ? h('ul', { class: 'grow fade', style: 'padding-bottom:14px' }, items.map(entry))
         : h('div', { class: 'grow' }, h('div', { class: 'empty' }, h('p', { class: 'h' }, 'Chưa có câu nào'), h('p', { class: 'sub', style: 'font-size:16px;line-height:22px' }, mobile() ? 'Chạm vào ô gõ chữ ở app bất kỳ, nút BlitzFlow sẽ hiện ra. Chạm nút để nói.' : `Đặt con trỏ vào ô cần gõ, giữ ${combo('hold')} rồi nói.`)))),
       h('div', { style: 'flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 20px' },

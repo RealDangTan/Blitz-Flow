@@ -3,7 +3,6 @@ on:
   push: { branches: [main], paths-ignore: ['**.md'] }
   workflow_dispatch:
     inputs: { release: { description: 'Publish as a trial release with this tag', default: '' } }
-concurrency: { group: build, cancel-in-progress: true }
 permissions: { contents: read }
 env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0 }
 
@@ -64,6 +63,7 @@ jobs:
           $setup = (Get-ChildItem target/release/bundle/nsis/*.exe)[0].FullName
           Start-Process $setup -ArgumentList '/S' -Wait
           $dir = "$env:LOCALAPPDATA/BlitzFlow"; Get-ChildItem -Recurse $dir | Select-Object -ExpandProperty FullName
+          $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = 1; npm i --no-save --prefix "$env:RUNNER_TEMP" playwright | Out-Null; $env:NODE_PATH = "$env:RUNNER_TEMP/node_modules"
           pwsh -STA -NoProfile -File tests/windows/e2e.ps1 -Exe (Get-ChildItem "$dir/blitzflow.exe").FullName -Models "$dir/models" -Out e2e
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'
