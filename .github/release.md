@@ -2,6 +2,7 @@ Talk instead of typing, recognized right on your device. English, Spanish, Itali
 
 **New:**
 - **Audio files become text.** Press the small file key next to Hold to talk and choose one or more recordings, or drop them on the window. BlitzFlow reads MP3, M4A, WAV, FLAC, OGG, Opus and the sound of most videos, right on your device. With AI turned on, you can also get a summary and ask questions about them.
+- **Long recordings are safe.** Close the app half way, and it goes on from there the next time you open it.
 - **Long meetings need far less memory** while they are written down, and you see how far it is.
 
 | Your device | File | The first time you open it |

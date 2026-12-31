@@ -5,7 +5,7 @@ APK=$1; OUT=$2; PHONE=$3; mkdir -p "$OUT"; rm -f "$OUT/lost"; bad=0; P=vn.blitz.
 # an emulator that stops answering must fail the test, not hang it
 adb() { timeout 60 adb "$@"; }
 # the emulator program itself sometimes exits; that says nothing about the app, so it is told apart from a failure
-alive() { [ "$(timeout 20 adb get-state 2>/dev/null)" = device ] || { echo 'LOST the emulator is gone'; touch "$OUT/lost"; exit 1; }; }
+alive() { [ "$(timeout 20 adb get-state 2>/dev/null)" = device ] || { echo 'LOST the emulator is gone'; pgrep -af qemu | cut -c1-200; sudo dmesg | grep -iE 'segfault|qemu|trap|oom|killed' | tail -8; free -m; touch "$OUT/lost"; exit 1; }; }
 check() { if [ "$2" = 0 ]; then alive; echo "ok   $1"; else alive; echo "FAIL $1"; echo "     got: ${3:-}"; bad=1; fi; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 box() { adb shell dumpsys window windows | awk '/Window #.*BlitzFlow button/{f=1} f&&/[ m]?[fF]rame=\[/{print; exit}' | grep -oE 'frame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]' | head -1 | grep -oE '[-0-9]+' | tr '\n' ' '; }
@@ -51,7 +51,7 @@ hit "Turn an audio file into text"; check "the key for sound files is on the scr
 sleep 3; hit "Show roots"; sleep 1; shot 2-files-menu; hit "Downloads"; sleep 2; shot 2-files
 [ -n "$(spot "blitztest.m4a")" ] || { hit "Show roots"; hit "$(adb shell getprop ro.product.model | tr -d '\r')"; hit "Download"; sleep 2; shot 2-files-storage; }
 hit "blitztest.m4a"; check "Android lists the file" $? "$(adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -40 | tr '\n' ' ')"
-for _ in $(seq 30); do adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)" && break; sleep 2; done; shot 2-file-text
+for _ in $(seq 30); do adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)" && { echo "     its words came after $SECONDS s"; break; }; sleep 2; done; shot 2-file-text; sleep 3; shot 2-file-page
 adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)"; check "a sound file becomes text" $? "$(adb shell cat /data/data/$P/files/data.json | head -c 600)"
 adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1; sleep 3
 shot 2-app-ready
