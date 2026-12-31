@@ -59,6 +59,8 @@ pub fn core(data: &Path, models: &Path) -> Arc<Core> {
         let keys = serde_json::from_str(&sealed).unwrap_or_else(|_| BTreeMap::from([(llm::OPENROUTER.to_string(), sealed)]));
         let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models, data.join("models")), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), keys: Mutex::new(keys), meeting: Mutex::default(), writing: Mutex::default(), emit: OnceLock::new() });
         c.store().purge(store::now()).ok();
+        // counted now: a file may be chosen while the model still loads, and that one is not left over
+        let left = c.left();
         let e = c.clone();
         // the first dictation should not wait for the model to load
         std::thread::spawn(move || {
@@ -69,7 +71,7 @@ pub fn core(data: &Path, models: &Path) -> Arc<Core> {
                 e.engine.forget().ok();
             }
             e.warm();
-            e.resume();
+            left.into_iter().for_each(|id| e.meet_write(id));
         });
         c
     })

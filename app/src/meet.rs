@@ -186,21 +186,21 @@ impl Core {
         std::fs::remove_file(src).ok();
         Ok(())
     }
-    /// Goes on with what was not finished when the app was last closed, oldest first.
-    pub fn resume(&self) {
-        let ids: Vec<u64> = {
-            let mut s = self.store();
-            for m in s.data.meetings.iter_mut().filter(|m| m.busy) {
-                m.tries += 1;
-                if m.tries > TRIES {
-                    (m.busy, m.tries) = (false, 0);
-                    m.error = tr("BlitzFlow was closed several times while writing this down. The recording is still here.", "App đã tắt nhiều lần khi đang viết bản ghi này. Bản ghi vẫn còn.").into();
-                }
+    /// What was not finished when the app was last closed, oldest first.
+    pub fn left(&self) -> Vec<u64> {
+        let mut s = self.store();
+        let had = s.data.meetings.iter().any(|m| m.busy);
+        for m in s.data.meetings.iter_mut().filter(|m| m.busy) {
+            m.tries += 1;
+            if m.tries > TRIES {
+                (m.busy, m.tries) = (false, 0);
+                m.error = tr("BlitzFlow was closed several times while writing this down. The recording is still here.", "App đã tắt nhiều lần khi đang viết bản ghi này. Bản ghi vẫn còn.").into();
             }
+        }
+        if had {
             s.save_data().ok();
-            s.data.meetings.iter().rev().filter(|m| m.busy).map(|m| m.id).collect()
-        };
-        ids.into_iter().for_each(|id| self.meet_write(id));
+        }
+        s.data.meetings.iter().rev().filter(|m| m.busy).map(|m| m.id).collect()
     }
     /// Removes the sound of a recording and all that was made from it on the way.
     fn clear(&self, id: u64) {
@@ -250,6 +250,10 @@ impl Core {
         let _turn = file.then(|| lock(&LINE));
         if !self.wanted(id) {
             return self.clear(id);
+        }
+        // done while this waited: a second time would find no sound and wipe the words
+        if !self.store().data.meetings.iter().any(|m| m.id == id && m.busy) {
+            return;
         }
         self.wrote(id, 0);
         if file && let Err(e) = self.take_in(id, &name) {

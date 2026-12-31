@@ -245,7 +245,7 @@ impl Store {
         settings.speak();
         let mut data: Data = load(&dir.join("data.json"));
         for m in &mut data.meetings {
-            // whatever still has its sound goes on by itself (`resume` in meet.rs)
+            // whatever still has its sound goes on by itself (`left` in meet.rs)
             if m.busy && !["src", "me.wav", "them.wav"].iter().any(|n| dir.join("audio").join(format!("m{}-{n}", m.id)).exists()) {
                 m.busy = false;
                 m.error = if m.file { tr("BlitzFlow was closed before it had read this file. Choose the file again.", "App đã tắt trước khi đọc xong file này. Chọn lại file.") } else { tr("BlitzFlow was closed before this recording was written down.", "App đã tắt trước khi viết xong bản ghi này.") }.into();

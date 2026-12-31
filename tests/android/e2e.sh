@@ -50,8 +50,8 @@ hit "Turn an audio file into text"; check "the key for sound files is on the scr
 # "Recent", where the list begins, leaves sound out: go to Downloads in the menu, or by way of the phone's own storage
 sleep 3; hit "Show roots"; sleep 1; shot 2-files-menu; hit "Downloads"; sleep 2; shot 2-files
 [ -n "$(spot "blitztest.m4a")" ] || { hit "Show roots"; hit "$(adb shell getprop ro.product.model | tr -d '\r')"; hit "Download"; sleep 2; shot 2-files-storage; }
-hit "blitztest.m4a"; check "Android lists the file" $? "$(adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -40 | tr '\n' ' ')"
-for _ in $(seq 30); do adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)" && { echo "     its words came after $SECONDS s"; break; }; sleep 2; done; shot 2-file-text; sleep 3; shot 2-file-page
+echo "     the app is process $(adb shell pidof $P)"; hit "blitztest.m4a"; check "Android lists the file" $? "$(adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -40 | tr '\n' ' ')"
+for _ in $(seq 30); do adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)" && { echo "     its words came after $SECONDS s"; break; }; sleep 2; done; shot 2-file-text; sleep 3; shot 2-file-page; echo "     and now $(adb shell pidof $P)"
 adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)"; check "a sound file becomes text" $? "$(adb shell cat /data/data/$P/files/data.json | head -c 600)"
 adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1; sleep 3
 shot 2-app-ready
