@@ -1,6 +1,6 @@
 Bản thử. Nói thay gõ, tiếng Việt và tiếng Anh, nhận dạng ngay trên máy.
 
-**Mới:** app tự cập nhật. Bản 0.1.0 chưa có phần này, nên hãy tự cài bản này một lần.
+**Mới:** bản Android có chữ ký cố định, nên từ bản này app cập nhật đè được.
 
 | Máy | Tải file | Lần mở đầu |
 |---|---|---|
@@ -11,7 +11,7 @@ Bản thử. Nói thay gõ, tiếng Việt và tiếng Anh, nhận dạng ngay t
 
 **Android báo mục Trợ năng bị hạn chế:** mở Cài đặt, Ứng dụng, BlitzFlow, bấm dấu ba chấm góc trên, chọn **Cho phép cài đặt bị hạn chế**, rồi bật lại.
 
-**Cập nhật trên Android:** bản thử này ký bằng khóa tạm. Nếu máy không cho cài đè bản sau, gỡ bản cũ rồi cài lại; lịch sử trên điện thoại sẽ mất theo.
+**Đang dùng 0.1.0 hoặc 0.1.1 trên Android:** gỡ bản cũ rồi cài bản này một lần, vì hai bản đó ký bằng khóa tạm. Lịch sử trên điện thoại sẽ mất theo. Máy khác cài đè bình thường.
 
 **Dùng thế nào**
 - Windows: giữ `Caps Lock`, nói, thả. Chạm nhanh vẫn bật tắt chữ hoa.
