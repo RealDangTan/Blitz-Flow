@@ -28,6 +28,6 @@ fn main() {
     go("prompt", Task::Template("Biến ý nói lộn xộn thành yêu cầu rõ ràng cho AI."), "à thì làm cho anh cái trang đăng nhập, có email với mật khẩu, nhớ là lỗi thì phải báo rõ, à thêm cái quên mật khẩu nữa, dùng react nhé");
     go("command", Task::Command("viết lịch sự hơn"), "gửi file đi, lâu quá");
     let m = "[0:12] Bên kia: Mình lo nhất là phần đồng bộ, làm kỹ thì không kịp tháng Một.\n[0:31] Bạn: Vậy bỏ đồng bộ khỏi bản đầu, chỉ lưu trong máy thôi.\n[0:44] Bên kia: Ok, thế ngày 15 ra bản thử được không? Mình sẽ lập danh sách người dùng thử.\n[0:52] Bạn: Được, mình gửi thiết kế trong hôm nay.";
-    go("summary", Task::Summary, m);
-    go("ask", Task::Ask("Ai gửi thiết kế, và ngân sách bao nhiêu?"), m);
+    go("summary", Task::Summary { room: false }, m);
+    go("ask", Task::Ask { q: "Ai gửi thiết kế, và ngân sách bao nhiêu?", room: false }, m);
 }

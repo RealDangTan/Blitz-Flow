@@ -1,5 +1,5 @@
 //! The language is one switch for the whole program, so it is tested in a program of its own, in one go.
-use blitz_core::{i18n, llm::{Task, explain, prompt}, meeting::Who, store::{Settings, Store}};
+use blitz_core::{i18n, llm::{OPENROUTER, Task, explain, prompt}, meeting::Who, store::{Settings, Store}};
 
 #[test]
 fn both_languages_and_what_older_versions_left() {
@@ -12,31 +12,20 @@ fn both_languages_and_what_older_versions_left() {
     };
     let first = |s: &Settings| s.templates[0].name.clone();
 
-    // new users: the language of the system
-    for (system, ui, name) in [(false, "en", "Polish the text"), (true, "vi", "Trau chuốt")] {
-        i18n::speak(system);
-        std::fs::remove_file(dir.join("settings.json")).ok();
-        let s = Store::open(&dir).unwrap().settings;
-        assert_eq!((s.ui.as_str(), first(&s).as_str(), i18n::vi()), (ui, name, system));
+    // English for everybody, also after a version that had only Vietnamese, until somebody chooses
+    for (left, ui, name) in [("{}", "en", "Polish the text"), (r#"{"welcomed":true,"langs":["en","vi"],"templates":[{"name":"Trau chuốt","what":"Sửa câu cho gọn và đúng, giữ nguyên ý."}]}"#, "en", "Polish the text"), (r#"{"ui":"vi","welcomed":true,"langs":["en"]}"#, "vi", "Trau chuốt")] {
+        let s = open(left).settings;
+        assert_eq!((s.ui.as_str(), first(&s).as_str(), i18n::vi()), (ui, name, ui == "vi"), "{left}");
     }
-    // up to 0.1.5 there was only Vietnamese: who speaks it keeps it, on any system
-    for (old, ui) in [(r#"{"welcomed":true,"langs":["en","vi"]}"#, "vi"), (r#"{"welcomed":true,"lang":"vi"}"#, "vi"), (r#"{"welcomed":true,"langs":["en","fr"]}"#, "en"), (r#"{"welcomed":true,"lang":"en"}"#, "en"), (r#"{"langs":["en"]}"#, "en")] {
-        i18n::speak(false);
-        assert_eq!(open(old).settings.ui, ui, "{old}");
-        assert_eq!(i18n::vi(), ui == "vi", "{old}");
-    }
-    // a choice stands, whatever the system and the spoken languages are
-    i18n::speak(true);
-    assert_eq!(open(r#"{"ui":"en","welcomed":true,"langs":["en","vi"]}"#).settings.ui, "en");
-    assert!(!i18n::vi());
 
     // switching takes along the templates nobody changed, and only those
     let mut s = open(r#"{"ui":"vi","templates":[{"name":"Trau chuốt","what":"Sửa câu cho gọn và đúng, giữ nguyên ý."},{"name":"Thành prompt","what":"của tôi"}]}"#).settings;
-    assert!(explain(401).contains("Khóa") && prompt(&Task::Summary, "", &[]).0.contains(r#""who": "Bạn" or "Bên kia""#));
+    let summary = Task::Summary { room: false };
+    assert!(explain(401, OPENROUTER).contains("Khóa OpenRouter") && prompt(&summary, "", &[]).0.contains(r#""who": "Bạn" or "Bên kia""#));
     s.ui = "en".into();
     s.speak();
     assert_eq!(s.templates.iter().map(|t| t.what.as_str()).collect::<Vec<_>>(), ["Make it clear, correct and concise. Keep the meaning.", "của tôi"]);
-    assert!(explain(401).contains("key") && prompt(&Task::Summary, "", &[]).0.contains(r#""who": "You" or "Them""#));
+    assert!(explain(401, OPENROUTER).contains("OpenRouter key") && prompt(&summary, "", &[]).0.contains(r#""who": "You" or "Them""#));
 
     // meetings saved by an older version
     let todo = |who: &str| format!(r#"{{"text":"x","who":"{who}","done":true}}"#);

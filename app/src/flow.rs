@@ -1,7 +1,8 @@
 //! One dictation from the first sound to text in the other app. Runs the same on every system.
 use crate::{mic, os};
-use blitz_core::{asr::{self, Engine, Transcript}, cloud, hotkey::Kind, llm::{self, Client, Task, Tone}, i18n, store::{self, Item, Store}, text, tr};
+use blitz_core::{asr::{self, Engine, Transcript}, cli::{self, Cli}, cloud, hotkey::Kind, llm::{self, Client, Source, Task, Tone}, store::{self, Item, Settings, Store}, text, tr};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, mpsc};
@@ -11,6 +12,14 @@ const SR: usize = 16_000;
 /// People let go of the key while still finishing the last syllable.
 const AFTER: Duration = Duration::from_millis(180);
 const LONGEST: Duration = Duration::from_secs(20 * 60);
+/// By now it is somebody speaking and not a tap on the key.
+const SURE: Duration = Duration::from_millis(400);
+
+/// The AI as it is set up now.
+pub enum Ai {
+    Api(Client),
+    Plan(Cli),
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Ctl {
@@ -31,7 +40,8 @@ pub struct Core {
     ids: AtomicU64,
     /// Somebody is looking at the listening screen, so words are worth decoding live.
     pub watched: AtomicBool,
-    pub key: Mutex<String>,
+    /// One key for each API address; none is ever sent to another address.
+    pub keys: Mutex<BTreeMap<String, String>>,
     pub meeting: Mutex<Option<crate::meet::Running>>,
     pub emit: OnceLock<Box<dyn Fn(&str, Value) + Send + Sync>>,
 }
@@ -41,10 +51,11 @@ static CORE: OnceLock<Arc<Core>> = OnceLock::new();
 /// Opens the one shared state. Later calls return the same.
 pub fn core(data: &Path, models: &Path) -> Arc<Core> {
     CORE.get_or_init(|| {
-        i18n::speak(os::vietnamese());
         let store = Store::open(data).or_else(|_| Store::open(std::env::temp_dir().join("BlitzFlow"))).expect("no folder to write to");
-        let key = os::unseal(&std::fs::read(store.dir().join("key")).unwrap_or_default());
-        let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models, data.join("models")), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), key: Mutex::new(key), meeting: Mutex::default(), emit: OnceLock::new() });
+        let sealed = os::unseal(&std::fs::read(store.dir().join("key")).unwrap_or_default());
+        // up to 0.1.5 the file held one key, OpenRouter's
+        let keys = serde_json::from_str(&sealed).unwrap_or_else(|_| BTreeMap::from([(llm::OPENROUTER.to_string(), sealed)]));
+        let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models, data.join("models")), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), keys: Mutex::new(keys), meeting: Mutex::default(), emit: OnceLock::new() });
         c.store().purge(store::now()).ok();
         let e = c.clone();
         // the first dictation should not wait for the model to load
@@ -97,13 +108,16 @@ impl Core {
             f(name, v);
         }
     }
-    pub fn set_key(&self, k: &str) -> Result<(), String> {
-        let k = k.trim();
+    /// Keeps the key of an address, or forgets it. Gives back the addresses that have one.
+    pub fn set_key(&self, api: String, k: &str) -> Result<Vec<String>, String> {
         let p = self.store().dir().join("key");
-        if k.is_empty() {
+        let mut keys = lock(&self.keys).clone();
+        keys.insert(api, k.trim().into());
+        keys.retain(|_, k| !k.is_empty());
+        if keys.is_empty() {
             std::fs::remove_file(p).ok();
         } else {
-            let b = os::seal(k)?;
+            let b = os::seal(&json!(keys).to_string())?;
             std::fs::write(&p, b).map_err(|e| e.to_string())?;
             #[cfg(unix)]
             {
@@ -111,37 +125,77 @@ impl Core {
                 std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).ok();
             }
         }
-        *lock(&self.key) = k.into();
-        Ok(())
+        *lock(&self.keys) = keys;
+        Ok(self.keyed())
+    }
+    /// The addresses that have a key.
+    pub fn keyed(&self) -> Vec<String> {
+        lock(&self.keys).iter().filter(|(_, k)| !k.is_empty()).map(|(a, _)| a.clone()).collect()
+    }
+    pub fn key(&self, api: &str) -> String {
+        lock(&self.keys).get(api).cloned().unwrap_or_default()
     }
     /// The AI, only if the user turned it on and it can work.
-    pub fn ai(&self) -> Result<Client, &'static str> {
+    pub fn ai(&self) -> Result<Ai, String> {
         let s = self.store().settings.clone();
-        let key = lock(&self.key).clone();
         if !s.ai {
-            Err(tr("This needs AI. Turn it on under Rewrite.", "Bật AI ở mục Viết lại để dùng phần này."))
-        } else if key.is_empty() {
-            Err(tr("There is no OpenRouter key yet. Add one under Rewrite.", "Chưa có khóa OpenRouter. Thêm ở mục Viết lại."))
+            return Err(tr("This needs AI. Turn it on in Settings, AI.", "Phần này cần AI. Bật ở Cài đặt, mục AI.").into());
+        }
+        if s.ai_from != Source::Api {
+            return self.cli(s.ai_from).map(Ai::Plan);
+        }
+        let key = self.key(&s.api);
+        if key.is_empty() && !llm::keyless(&s.api) {
+            Err(tr("There is no API key yet. Add one in Settings, AI.", "Chưa có khóa API. Thêm ở Cài đặt, mục AI.").into())
         } else if s.model.is_empty() {
-            Err(tr("No AI model is chosen. Choose one under Rewrite.", "Chưa chọn model AI. Chọn ở mục Viết lại."))
+            Err(tr("No AI model is chosen. Choose one in Settings, AI.", "Chưa chọn model AI. Chọn ở Cài đặt, mục AI.").into())
         } else {
-            Ok(Client { base: llm_base(), key, model: s.model, think_off: s.think_off })
+            Ok(Ai::Api(Client { base: s.api, key, model: s.model, think_off: s.think_off }))
+        }
+    }
+    fn cli(&self, who: Source) -> Result<Cli, String> {
+        let (model, dir) = { let s = self.store(); (if who == Source::Claude { &s.settings.claude } else { &s.settings.codex }.clone(), s.dir().join("empty")) };
+        Cli::find(who, &model, dir)
+    }
+    /// Whether a plan can be used here, and with which models.
+    pub fn plan(&self, who: Source) -> Result<Value, String> {
+        let c = self.cli(who)?;
+        if !c.signed_in() {
+            let run = if who == Source::Claude { "claude" } else { "codex" };
+            return Err(tr!("{} is not signed in. Open a terminal, run {run} and sign in.", "{} chưa đăng nhập. Mở cửa sổ dòng lệnh, chạy {run} rồi đăng nhập.", cli::name(who)));
+        }
+        Ok(json!({"models": cli::models(who), "now": c.model}))
+    }
+    /// The program behind a plan takes as long to start as to answer, so it starts while somebody is still speaking.
+    fn prepare(&self, app: &str, command: bool) -> Option<cli::Ready> {
+        let s = self.store().settings.clone();
+        if !command && (s.level < 2 || tone(&s, app) == Tone::Raw) {
+            return None;
+        }
+        match self.ai() {
+            Ok(Ai::Plan(c)) => c.start().ok(),
+            _ => None,
         }
     }
     /// Asks the AI and writes down what it cost.
-    pub fn ask_ai(&self, task: &Task, text: &str, terms: &[String], wait: Duration) -> Result<String, String> {
-        let (c, mut paid) = (self.ai()?, None);
-        let r = c.run(task, text, terms, wait, &mut paid);
-        if let Some(usd) = paid {
-            self.store().paid(store::today(), &c.model, usd).ok();
+    pub fn ask_ai(&self, task: &Task, text: &str, terms: &[String], wait: Duration, ready: Option<cli::Ready>) -> Result<String, String> {
+        match self.ai()? {
+            Ai::Plan(c) => c.run(ready, task, text, terms, wait),
+            Ai::Api(c) => {
+                let mut paid = None;
+                let r = c.run(task, text, terms, wait, &mut paid);
+                if let Some(usd) = paid {
+                    self.store().paid(store::today(), &c.model, usd).ok();
+                }
+                r
+            }
         }
-        r
     }
     /// The speech model on OpenRouter, if the user chose one over the model on this device.
     pub fn far(&self) -> Option<cloud::Client> {
         let stt = { let s = self.store(); s.settings.cloud.then(|| s.settings.stt.clone())? };
-        let key = lock(&self.key).clone();
-        (!key.is_empty() && !stt.model.is_empty()).then(|| cloud::Client { base: llm_base(), key, stt })
+        let key = self.key(llm::OPENROUTER);
+        (!key.is_empty() && !stt.model.is_empty()).then(|| cloud::Client { base: llm::OPENROUTER.into(), key, stt })
     }
     /// Whether this device can recognize speech right now.
     fn ready(&self, want: &str) -> Result<(), String> {
@@ -170,13 +224,13 @@ impl Core {
             Err(e) => Err(why.unwrap_or(e)),
         }
     }
-    /// What OpenRouter itself says about the key.
+    /// What OpenRouter itself says about its key.
     pub fn account(&self) -> Result<llm::Account, String> {
-        let key = lock(&self.key).clone();
+        let key = self.key(llm::OPENROUTER);
         if key.is_empty() {
             return Err(tr("There is no OpenRouter key yet.", "Chưa có khóa OpenRouter.").into());
         }
-        llm::account(&llm_base(), &key)
+        llm::account(llm::OPENROUTER, &key)
     }
     pub fn listening(&self) -> bool {
         lock(&self.now).is_some()
@@ -251,7 +305,7 @@ impl Core {
         show(free);
         let (done, brain) = self.think(buf.clone());
         let begin = Instant::now();
-        let mut at = 0;
+        let (mut at, mut helper) = (0, None);
         let cancelled = loop {
             match ctl.recv_timeout(Duration::from_millis(50)) {
                 Ok(Ctl::Cancel) => break true,
@@ -263,6 +317,10 @@ impl Core {
             }
             if begin.elapsed() > LONGEST || lock(&mic.lost).is_some() {
                 break false;
+            }
+            if helper.is_none() && begin.elapsed() > SURE {
+                let (c, app) = (self.clone(), to.app.clone());
+                helper = Some(std::thread::spawn(move || c.prepare(&app, command)));
             }
             let x = lock(&buf);
             let new = &x[at.min(x.len())..];
@@ -285,18 +343,20 @@ impl Core {
         self.end(id);
         let heard = brain.join().unwrap_or(Err(tr("Speech recognition failed.", "Bộ nhận dạng gặp lỗi.").into()));
         let peak = lock(&buf).iter().fold(0f32, |a, v| a.max(v.abs()));
+        let ready = helper.and_then(|w| w.join().ok().flatten());
         match heard {
-            Err(e) if command || peak < 0.012 => self.phase(id, json!({"phase": "error", "text": e})),
+            // nothing worth keeping, or nothing may be kept
+            Err(e) if command || peak < 0.012 || self.store().settings.audio_days == 0 => self.phase(id, json!({"phase": "error", "text": e})),
             Err(e) => {
                 // what was said is not lost: History can try again
                 let x = asr::level(&lock(&buf));
-                let item = self.keep(Item { app: to.app.clone(), failed: true, ..Default::default() }, &x);
+                let item = self.keep(Item { app: to.app.clone(), waiting: true, ..Default::default() }, &x);
                 self.say("history", json!(null));
                 self.phase(id, json!({"phase": "error", "text": tr!("{e} The recording is kept in History.", "{e} Bản ghi được giữ trong Lịch sử."), "item": item}))
             }
             Ok((_, t, _)) if t.words.is_empty() && peak < 0.012 => self.phase(id, json!({"phase": "error", "text": lost.unwrap_or(tr("No sound was heard.", "Không nghe thấy tiếng.").into()), "mic": true})),
-            Ok((audio, t, _)) if command => self.command(id, &to, &audio, t),
-            Ok((audio, t, why)) => self.finish(id, &to, &audio, t, why),
+            Ok((audio, t, _)) if command => self.command(id, &to, &audio, t, ready),
+            Ok((audio, t, far)) => self.finish(id, &to, &audio, t, far, ready),
         }
     }
 
@@ -374,9 +434,9 @@ impl Core {
     }
 
     /// Raw words to finished text. The second value says whether the AI did it, the third why it could not.
-    pub fn polish(&self, t: &Transcript, app: &str) -> (String, bool, Option<String>) {
+    pub fn polish(&self, t: &Transcript, app: &str, ready: Option<cli::Ready>) -> (String, bool, Option<String>) {
         let (s, dict, snips) = { let s = self.store(); (s.settings.clone(), s.data.dict.clone(), s.data.snips.clone()) };
-        let tone = s.tones.get(app).or(s.tones.get("*")).copied().unwrap_or_default();
+        let tone = tone(&s, app);
         let raw = t.text();
         let exact = tone == Tone::Raw || s.level == 0;
         // "um" is a filler in English and a real word in German: these rules only know two languages
@@ -389,7 +449,7 @@ impl Core {
         let snippet = snips.iter().any(|p| same(&raw, &p.from));
         if s.ai && s.level >= 2 && !snippet {
             let terms: Vec<String> = dict.iter().map(|p| p.to.clone()).collect();
-            match self.ask_ai(&Task::Tidy { tone, strong: s.level >= 3 }, &out, &terms, llm::PATIENCE) {
+            match self.ask_ai(&Task::Tidy { tone, strong: s.level >= 3 }, &out, &terms, s.ai_from.patience(), ready) {
                 Ok(x) => return (x, true, None),
                 Err(e) => return (out, false, Some(e)),
             }
@@ -403,7 +463,7 @@ impl Core {
     fn keep(&self, mut i: Item, audio: &[f32]) -> u64 {
         let mut s = self.store();
         i.id = store::now().max(s.history.last().map_or(0, |l| l.id + 1));
-        i.audio = !audio.is_empty() && (s.settings.audio_days > 0 || i.failed) && blitz_core::wav::write(&s.audio(i.id), audio).is_ok();
+        i.audio = !audio.is_empty() && s.settings.audio_days > 0 && blitz_core::wav::write(&s.audio(i.id), audio).is_ok();
         i.secs = audio.len() as f32 / SR as f32;
         let id = i.id;
         if let Err(e) = s.add(i) {
@@ -412,19 +472,17 @@ impl Core {
         id
     }
 
-    fn finish(&self, id: u64, to: &os::Target, audio: &[f32], t: Transcript, far: Option<String>) {
-        let (text, ai, why) = self.polish(&t, &to.app);
-        let base = Item { app: to.app.clone(), words: t.words, lang: t.lang, ..Default::default() };
+    fn finish(&self, id: u64, to: &os::Target, audio: &[f32], t: Transcript, far: Option<String>, ready: Option<cli::Ready>) {
+        let (text, ai, why) = self.polish(&t, &to.app, ready);
         if text.is_empty() {
-            let item = self.keep(Item { failed: true, ..base }, audio);
-            self.say("history", json!(null));
-            return self.phase(id, json!({"phase": "error", "text": tr("Couldn’t make that out.", "Chưa nghe ra đoạn này."), "item": item}));
+            return self.phase(id, json!({"phase": "error", "text": tr("Couldn’t make that out. Try again.", "Chưa nghe ra. Bạn nói lại nhé.")}));
         }
+        let base = Item { app: to.app.clone(), words: t.words, lang: t.lang, ..Default::default() };
         let local = far.is_some();
         self.deliver(id, to, text, ai, far.or(why), local, base, audio)
     }
 
-    /// `why`: what OpenRouter could not do. `local`: that was the speech, not the rewriting.
+    /// `why`: what the AI or OpenRouter could not do. `local`: that was the speech, not the rewriting.
     #[allow(clippy::too_many_arguments)]
     fn deliver(&self, id: u64, to: &os::Target, text: String, ai: bool, why: Option<String>, local: bool, base: Item, audio: &[f32]) {
         let how = if to.own { os::Paste::Done } else { os::paste(&text, to) };
@@ -448,17 +506,18 @@ impl Core {
     }
 
     /// Spoken order about the selected text.
-    fn command(&self, id: u64, to: &os::Target, audio: &[f32], t: Transcript) {
+    fn command(&self, id: u64, to: &os::Target, audio: &[f32], t: Transcript, ready: Option<cli::Ready>) {
         let said = t.text();
         if said.is_empty() {
             return self.phase(id, json!({"phase": "error", "text": tr("Couldn’t make out the command.", "Chưa nghe ra lệnh.")}));
         }
         let picked = os::selection(to).unwrap_or_default();
-        self.rewrite(id, to, &Task::Command(&said), &picked, Item { app: to.app.clone(), words: t.words.clone(), lang: t.lang.clone(), ..Default::default() }, audio)
+        self.rewrite(id, to, &Task::Command(&said), &picked, Item { app: to.app.clone(), words: t.words.clone(), lang: t.lang.clone(), ..Default::default() }, audio, ready)
     }
-    fn rewrite(&self, id: u64, to: &os::Target, task: &Task, picked: &str, base: Item, audio: &[f32]) {
+    #[allow(clippy::too_many_arguments)]
+    fn rewrite(&self, id: u64, to: &os::Target, task: &Task, picked: &str, base: Item, audio: &[f32], ready: Option<cli::Ready>) {
         let hot = self.store().hot();
-        match self.ask_ai(task, picked, &hot, Duration::from_secs(30)) {
+        match self.ask_ai(task, picked, &hot, Duration::from_secs(30), ready) {
             Ok(x) => self.deliver(id, to, x, true, None, false, base, audio),
             Err(e) => self.phase(id, json!({"phase": "error", "text": e})),
         }
@@ -478,7 +537,7 @@ impl Core {
                 return c.phase(id, json!({"phase": "error", "text": tr("Select some text first, then press again.", "Bôi đen chữ trước rồi bấm lại.")}));
             };
             c.phase(id, json!({"phase": "writing", "name": t.name}));
-            c.rewrite(id, &to, &Task::Template(&t.what), &picked, Item { app: to.app.clone(), ..Default::default() }, &[]);
+            c.rewrite(id, &to, &Task::Template(&t.what), &picked, Item { app: to.app.clone(), ..Default::default() }, &[], None);
         });
     }
 
@@ -486,7 +545,7 @@ impl Core {
     pub fn paste_again(self: &Arc<Self>, item: Option<u64>) {
         let c = self.clone();
         std::thread::spawn(move || {
-            let found = { let s = c.store(); s.history.iter().rev().find(|i| !i.failed && item.is_none_or(|x| x == i.id)).map(|i| (i.id, i.text.clone())) };
+            let found = { let s = c.store(); s.history.iter().rev().find(|i| !i.failed && !i.waiting && item.is_none_or(|x| x == i.id)).map(|i| (i.id, i.text.clone())) };
             let Some((item, text)) = found else { return };
             let to = os::target();
             let id = c.ids.fetch_add(1, SeqCst);
@@ -500,27 +559,24 @@ impl Core {
 
     /// Runs recognition again on a kept recording.
     pub fn retry(&self, item: u64) -> Result<(), String> {
-        let (p, app, failed) = {
+        let (p, app, waiting) = {
             let s = self.store();
             let i = s.history.iter().find(|i| i.id == item).ok_or(tr("This text is no longer here.", "Không còn câu này."))?;
-            (s.audio(item), i.app.clone(), i.failed)
+            (s.audio(item), i.app.clone(), i.waiting)
         };
         let x = asr::level(&blitz_core::wav::read(&p).map_err(|_| tr("The recording is no longer here.", "Bản ghi âm không còn."))?);
         let (t, far) = self.hear(&x)?;
-        let (text, ai, why) = self.polish(&t, &app);
+        let (text, ai, why) = self.polish(&t, &app, None);
         if text.is_empty() {
-            return Err(tr("Still couldn’t make it out. Try again closer to the microphone.", "Vẫn chưa nghe ra. Thử nói lại gần micro hơn.").into());
+            return Err(if waiting { tr("No words were recognized in this recording.", "Bản ghi này không nhận ra chữ nào.") } else { tr("No words were recognized this time. The text stays as it was.", "Lần này không nhận ra chữ nào. Giữ nguyên chữ cũ.") }.into());
         }
-        self.store().edit(item, |i| {
-            (i.text, i.ai, i.words, i.lang) = (text, ai, t.words, t.lang);
-            i.failed = false;
-            i.loose |= failed;
-        }).map_err(|e| e.to_string())?;
+        // a recording that had to wait was never pasted anywhere
+        self.store().edit(item, |i| { (i.text, i.ai, i.words, i.lang, i.waiting) = (text, ai, t.words, t.lang, false); i.loose |= waiting; }).map_err(|e| e.to_string())?;
         self.say("history", json!(null));
         far.map(|e| tr!("Recognized on this device. {e}", "Đã nhận dạng trên máy. {e}")).or(why).map_or(Ok(()), Err)
     }
 }
 
-fn llm_base() -> String {
-    std::env::var("BLITZFLOW_TEST_LLM").unwrap_or(llm::OPENROUTER.into())
+fn tone(s: &Settings, app: &str) -> Tone {
+    s.tones.get(app).or(s.tones.get("*")).copied().unwrap_or_default()
 }

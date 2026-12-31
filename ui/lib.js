@@ -3,7 +3,7 @@ const T = window.__TAURI__;
 export const call = (name, args = {}) => T.core.invoke(name, args);
 export const on = (name, f) => T.event.listen(name, e => f(e.payload));
 
-let vi = navigator.language.startsWith('vi');
+let vi = false;
 /** What people read is in English or Vietnamese. Both texts stand side by side where they are used, so neither is forgotten. */
 export const tr = (en, viet) => vi ? viet : en;
 /** Takes the language from the settings, "en" or "vi". */
@@ -21,6 +21,13 @@ export function h(tag, a = {}, ...kids) {
   e.append(...kids.flat(3).filter(x => x != null && x !== false));
   return e;
 }
+
+/** Some people get sick from things that move and tell their system so. */
+export const still = matchMedia('(prefers-reduced-motion:reduce)');
+export const EASE = 'cubic-bezier(.2,.8,.2,1)', SPRING = 'cubic-bezier(.3,1.28,.5,1)';
+/** Moves an element through `frames` in `ms`. Gives back nothing when nothing may move. */
+export const move = (e, frames, ms, easing = EASE, more = {}) => still.matches ? null : e.animate(frames, { duration: ms, easing, ...more });
+export const pause = ms => new Promise(r => setTimeout(r, still.matches ? 0 : ms));
 
 const P = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',

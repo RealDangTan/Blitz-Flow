@@ -5,7 +5,7 @@ $root = Resolve-Path "$PSScriptRoot/../.."
 New-Item -Force -ItemType Directory $Out | Out-Null
 $Out = Resolve-Path $Out
 $data = Join-Path $Out 'data'; Remove-Item -Recurse -Force $data -ErrorAction Ignore; New-Item -ItemType Directory $data | Out-Null
-'{"welcomed":true,"lang":"vi","auto_update":false}' | Set-Content "$data/settings.json" -Encoding ascii
+'{"ui":"vi","welcomed":true,"lang":"vi","auto_update":false}' | Set-Content "$data/settings.json" -Encoding ascii
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -22,12 +22,23 @@ public static class W {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
   delegate bool E(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(E e, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetWindowRgnBox(IntPtr h, out R r);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
   public static void Key(byte k, bool up) { keybd_event(k, 0, up ? 2u : 0u, UIntPtr.Zero); }
   public static string Title() { var b = new StringBuilder(200); GetWindowText(GetForegroundWindow(), b, 200); return b.ToString(); }
   public static void Front(string t) { var h = FindWindow(null, t); Key(0x87, false); Key(0x87, true); SetForegroundWindow(h); }
-  /// Visible windows of a process as "width x height at left,top".
-  public static List<string> Of(uint pid) { var l = new List<string>(); EnumWindows((h, _) => { uint p; GetWindowThreadProcessId(h, out p); R r; if (p == pid && IsWindowVisible(h) && GetWindowRect(h, out r) && r.Rt > r.L) l.Add((r.Rt - r.L) + "x" + (r.B - r.T) + " at " + r.L + "," + r.T); return true; }, IntPtr.Zero); return l; }
+  /// Every visible window of a process: the window, all of it, and the part of it that is there for the eye. The small button's window is cut to shape.
+  static void Each(uint pid, Action<IntPtr, R, R> f) { EnumWindows((h, _) => { uint p; GetWindowThreadProcessId(h, out p); R r, b; if (p == pid && IsWindowVisible(h) && GetWindowRect(h, out r) && r.Rt > r.L) { var s = r; if (GetWindowRgnBox(h, out b) > 1) { s.L = r.L + b.L; s.T = r.T + b.T; s.Rt = r.L + b.Rt; s.B = r.T + b.B; } f(h, r, s); } return true; }, IntPtr.Zero); }
+  /// What can be seen of them, as "width x height at left,top".
+  public static List<string> Of(uint pid) { var l = new List<string>(); Each(pid, (h, r, s) => l.Add((s.Rt - s.L) + "x" + (s.B - s.T) + " at " + s.L + "," + s.T)); return l; }
+  static bool Hit(IntPtr h, int x, int y) { return GetAncestor(WindowFromPoint(new P { X = x, Y = y }), 2) == h; }
+  /// Who gets a click on the small button, and who gets one above it, inside its window.
+  public static string Reach(uint pid) { var a = "no button"; Each(pid, (h, r, s) => { if (s.T - r.T > 40) a = "button " + Hit(h, (s.L + s.Rt) / 2, (s.T + s.B) / 2) + ", above " + Hit(h, (s.L + s.Rt) / 2, s.T - 20); }); return a; }
+  /// Every size in which the main window was on the screen during this time.
+  public static string Sizes(uint pid, int ms) { var l = new List<string>(); var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < ms) { Each(pid, (h, r, s) => { var z = (s.Rt - s.L) + "x" + (s.B - s.T); if (s.Rt - s.L > 380 && !l.Contains(z)) l.Add(z); }); System.Threading.Thread.Sleep(2); } return string.Join(" then ", l); }
 }
 '@
 $bad = 0
@@ -65,6 +76,11 @@ Check 'Caps Lock did not switch on' ([Console]::CapsLock -eq $caps) ([Console]::
 Check 'history has it' ((Hist).Count -eq 1 -and -not (Hist)[0].loose) (Get-Content "$data/history.jsonl" -ErrorAction Ignore)
 
 node "$PSScriptRoot/pages.cjs" $Out; if ($LASTEXITCODE) { $bad++ }
+
+# the last page closed the window, and the app went on behind the scenes: opened again, it must not show up in another size first
+Check 'closing the window leaves the app running' (-not ([W]::Of($app.Id) -match '^4\d\dx7\d\d at') -and -not $app.HasExited) ([W]::Of($app.Id) -join '; ')
+Start-Process $Exe; $seen = [W]::Sizes($app.Id, 6000)
+Check 'opened again it has its size from the start' ($seen -match '^4\d\dx7\d\d$') $seen
 
 # 2: a short tap is still Caps Lock
 Start-Sleep 5; [W]::Key(0x14, $false); Start-Sleep -Milliseconds 60; [W]::Key(0x14, $true); Start-Sleep -Milliseconds 900
@@ -106,6 +122,7 @@ $a = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $small = '^(7\d|8\d|9\d|
 Check 'the button hides by itself' ($t -ge 0) ([W]::Of($app.Id) -join '; ')
 [W]::SetCursorPos($a.Width / 2, $a.Bottom - 2) | Out-Null; $t = Until 4 { [bool]([W]::Of($app.Id) -match $small) }; Start-Sleep -Milliseconds 400; Shot '6-dock'
 Check 'the button comes out at its edge' ($t -ge 0) ([W]::Of($app.Id) -join '; ')
+$to = [W]::Reach($app.Id); Check 'beside the button the mouse reaches the app underneath' ($to -eq 'button True, above False') $to
 
 # 7: drag it to the left edge
 $w = [W]::Of($app.Id) -match $small | Select-Object -First 1
@@ -137,7 +154,8 @@ Stop-Process -Id $app.Id -ErrorAction Ignore
 
 # 8b: with larger text chosen in Windows the windows grow with their pages
 $acc = 'HKCU:\Software\Microsoft\Accessibility'; New-Item -Force $acc | Out-Null; Set-ItemProperty $acc TextScaleFactor 115 -Type DWord
-Start-Sleep 2; $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr2.txt"; Start-Sleep 8
+Start-Sleep 2; $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr2.txt"; $seen = [W]::Sizes($app.Id, 8000)
+Check 'the window has its size from the start, with larger text too' ($seen -match '^4\d\dx[78]\d\d$') $seen
 [W]::Front('TargetB'); Start-Sleep 1; Write-Host "     in front: $([W]::Title())"
 Tap; Start-Sleep -Milliseconds 120; Tap; Start-Sleep 3; Shot '8b-large-text'
 Write-Host "     windows: $([W]::Of($app.Id) -join '; ')"
@@ -153,7 +171,7 @@ Stop-Process -Id $app.Id -ErrorAction Ignore; Remove-ItemProperty $acc TextScale
 if ($Setup) {
   $env:BLITZFLOW_TEST_UPDATE = 'http://127.0.0.1:8123/list.json'
   $srv = Start-Process node -ArgumentList "`"$PSScriptRoot/release.cjs`"", "`"$Setup`"" -PassThru -WindowStyle Hidden
-  Set-Content "$data/settings.json" '{"welcomed":true,"lang":"vi"}' -Encoding ascii
+  Set-Content "$data/settings.json" '{"ui":"vi","welcomed":true,"lang":"vi"}' -Encoding ascii
   # the installer has to put this back
   $gone = Join-Path (Split-Path $Exe) 'models/get.sh'; Remove-Item $gone
   Start-Sleep 2; $old = Start-Process $Exe -ArgumentList '--hidden' -PassThru

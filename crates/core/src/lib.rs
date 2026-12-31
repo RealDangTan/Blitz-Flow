@@ -1,5 +1,6 @@
 //! Everything in BlitzFlow that does not touch the operating system, so it can be tested anywhere.
 pub mod asr;
+pub mod cli;
 pub mod cloud;
 pub mod dock;
 pub mod hotkey;

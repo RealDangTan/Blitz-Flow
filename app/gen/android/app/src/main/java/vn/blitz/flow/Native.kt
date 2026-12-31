@@ -17,7 +17,6 @@ import android.media.MediaRecorder
 import android.os.Build
 import androidx.core.content.ContextCompat
 import java.io.File
-import java.util.Locale
 import kotlin.concurrent.thread
 
 /** The bridge to the Rust side. Rust calls the @JvmStatic functions by name, so they are kept in proguard-rules.pro. */
@@ -35,9 +34,8 @@ object Native {
   external fun installed(why: String)
   private external fun vietnamese(): Boolean
 
-  /** What people read is in English or Vietnamese, as chosen in Settings. Until the Rust side runs, the phone's language decides. */
-  fun tr(en: String, vi: String) = if (if (ready) vietnamese() else phoneLanguage() == "vi") vi else en
-  @JvmStatic fun phoneLanguage(): String = Locale.getDefault().language
+  /** What people read is in English, or in Vietnamese if that is chosen in Settings. */
+  fun tr(en: String, vi: String) = if (ready && vietnamese()) vi else en
 
   /** Safe to call from both the activity and the service, whichever Android starts first. */
   @Synchronized fun start(c: Context) {

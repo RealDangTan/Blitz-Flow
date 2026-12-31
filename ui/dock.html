@@ -7,7 +7,8 @@
 <style>
 html,body{background:transparent!important;overflow:hidden}
 body{font-size:15px}
-#box{width:max-content;padding:14px 14px 18px;box-sizing:border-box;transition:transform 180ms cubic-bezier(.2,.8,.2,1),opacity 120ms;opacity:0;touch-action:none}
+/* the window is a fixed stage much larger than the button, which is free to move and grow in it; see dock.rs */
+#box{position:absolute;width:max-content;padding:14px 14px 18px;box-sizing:border-box;opacity:0;touch-action:none}
 #box.out{transform:none!important;opacity:1}
 [data-edge=bottom] #box{transform:translateY(100%)}[data-edge=top] #box{transform:translateY(-100%)}
 [data-edge=left] #box{transform:translateX(-100%)}[data-edge=right] #box{transform:translateX(100%)}

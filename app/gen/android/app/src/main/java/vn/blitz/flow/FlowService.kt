@@ -42,7 +42,7 @@ class FlowService : AccessibilityService() {
     wm = getSystemService(WindowManager::class.java)
     bubble = Bubble(this)
     at = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; title = "BlitzFlow button" }
+      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; title = "BlitzFlow button"; windowAnimations = android.R.style.Animation_Toast }
     touches()
     self = this
     // unpacking the models the first time takes a moment

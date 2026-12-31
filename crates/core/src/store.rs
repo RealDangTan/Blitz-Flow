@@ -1,6 +1,6 @@
 //! Everything the app remembers: three small files in one folder. History is one line per dictation, so saving a new
 //! one never rewrites the old ones.
-use crate::{asr::{AUTO, Word}, cloud::Stt, dock::Dock, hotkey::Binds, i18n, llm::Tone, meeting::Meeting, text::{Pair, Rules}, tr};
+use crate::{asr::{AUTO, Word}, cloud::Stt, dock::Dock, hotkey::Binds, i18n, llm::{OPENROUTER, Source, Tone}, meeting::Meeting, text::{Pair, Rules}, tr};
 use chrono::{Days, Local, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
@@ -16,7 +16,7 @@ pub struct Template {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// What the screens are written in, "en" or "vi". Empty only until the app has started once.
+    /// What the screens are written in, "en" unless the user chose "vi".
     pub ui: String,
     /// "auto", or one of `langs`.
     pub lang: String,
@@ -32,13 +32,21 @@ pub struct Settings {
     /// 0 word for word, 1 light, 2 tidy, 3 shortest. 2 and 3 need the AI.
     pub level: u8,
     pub ai: bool,
+    pub ai_from: Source,
+    /// The address of the API; `model` and `think_off` belong to it.
+    pub api: String,
     pub model: String,
     pub think_off: bool,
+    /// The models of the two plans; empty is a small, fast one.
+    pub claude: String,
+    pub codex: String,
     /// Speech is recognized by `stt` on OpenRouter, not on this device.
     pub cloud: bool,
     pub stt: Stt,
     /// The user deleted TinyASR. An update of the app brings its files back, so this has to be remembered.
     pub no_local: bool,
+    /// Meetings are held on this computer, so its sound is recorded too.
+    pub meet_online: bool,
     /// App name to tone; "*" is every other app.
     pub tones: BTreeMap<String, Tone>,
     pub templates: Vec<Template>,
@@ -81,7 +89,7 @@ impl Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            ui: String::new(),
+            ui: "en".into(),
             lang: AUTO.into(),
             langs: vec![],
             mic: String::new(),
@@ -91,11 +99,16 @@ impl Default for Settings {
             rules: Rules::default(),
             level: 1,
             ai: false,
+            ai_from: Source::Api,
+            api: OPENROUTER.into(),
             model: String::new(),
             think_off: false,
+            claude: String::new(),
+            codex: String::new(),
             cloud: false,
             stt: Stt::default(),
             no_local: false,
+            meet_online: true,
             tones: BTreeMap::new(),
             templates: TEMPLATES.map(|b| template(b[i18n::vi() as usize])).into(),
             autostart: false,
@@ -122,7 +135,10 @@ pub struct Item {
     pub ai: bool,
     /// It could not be put into any app and nobody has copied it yet.
     pub loose: bool,
+    /// Nothing was recognized. Up to 0.1.5 these were kept; they are no longer shown and go like any other.
     pub failed: bool,
+    /// Something was said that nobody could turn into text yet, for one because OpenRouter was out of reach. It can be tried again.
+    pub waiting: bool,
     pub audio: bool,
 }
 
@@ -222,17 +238,10 @@ fn load<T: DeserializeOwned + Default>(p: &Path) -> T {
 }
 
 impl Store {
-    /// A new user reads the language `i18n` is set to by now, the system's.
     pub fn open(dir: impl AsRef<Path>) -> std::io::Result<Self> {
         let dir = dir.as_ref().to_path_buf();
         std::fs::create_dir_all(dir.join("audio"))?;
         let mut settings: Settings = load(&dir.join("settings.json"));
-        if settings.ui.is_empty() {
-            // up to 0.1.5 every screen was Vietnamese: whoever used it then and speaks Vietnamese keeps it
-            let s = &settings;
-            let old = s.welcomed && (s.langs.iter().any(|l| l == "vi") || s.langs.is_empty() && s.lang != "en");
-            settings.ui = if old || i18n::vi() { "vi" } else { "en" }.into();
-        }
         settings.speak();
         let mut data: Data = load(&dir.join("data.json"));
         for m in &mut data.meetings {
@@ -272,8 +281,8 @@ impl Store {
         save(&self.dir.join("history.jsonl"), &b)
     }
     pub fn add(&mut self, i: Item) -> std::io::Result<()> {
-        // text the AI wrote from a selection was not spoken
-        if !i.failed && i.secs > 0.0 {
+        // text the AI wrote from a selection was not spoken, and what is not text yet has no words
+        if i.secs > 0.0 && !i.waiting {
             let n = i.text.split_whitespace().count() as u32;
             let d = self.data.days.entry(day(i.id)).or_default();
             d.words += n;
@@ -322,7 +331,7 @@ impl Store {
         self.history.retain(|i| i.id != id);
         self.save_history()
     }
-    /// Drops what is past its keeping time. A failed recording stays until its text would go, so it can be tried again.
+    /// Drops what is past its keeping time.
     pub fn purge(&mut self, now: u64) -> std::io::Result<()> {
         const DAY: u64 = 86_400_000;
         let (a, t) = (now.saturating_sub(self.settings.audio_days as u64 * DAY), now.saturating_sub(self.settings.text_days as u64 * DAY));
@@ -336,17 +345,19 @@ impl Store {
             ch = n != self.history.len();
         }
         let dir = self.dir.join("audio");
-        for i in self.history.iter_mut().filter(|i| i.audio && !i.failed && i.id < a) {
+        for i in self.history.iter_mut().filter(|i| i.audio && i.id < a) {
             std::fs::remove_file(dir.join(format!("{}.wav", i.id))).ok();
             i.audio = false;
             ch = true;
         }
+        // without its sound nothing is left to turn into text
+        self.history.retain(|i| i.audio || !i.waiting);
         if ch { self.save_history() } else { Ok(()) }
     }
     /// Newest first. Finds words with or without Vietnamese marks.
     pub fn find(&self, q: &str, skip: usize, n: usize) -> Vec<&Item> {
         let q = plain(q.trim());
-        self.history.iter().rev().filter(|i| q.is_empty() || plain(&i.text).contains(&q) || plain(&i.app).contains(&q)).skip(skip).take(n).collect()
+        self.history.iter().rev().filter(|i| !i.failed && (q.is_empty() || plain(&i.text).contains(&q) || plain(&i.app).contains(&q))).skip(skip).take(n).collect()
     }
     pub fn stats(&self, today: NaiveDate) -> Stats {
         let days: Vec<_> = (0..30).rev().filter_map(|k| today.checked_sub_days(Days::new(k))).map(|d| (d, self.data.days.get(&d).map_or(0, |x| x.words))).collect();
@@ -425,25 +436,39 @@ mod tests {
         assert!(serde_json::from_str::<Settings>("{\"level\":2}").unwrap().show_dock);
     }
     #[test]
-    fn old_recordings_go_and_failed_ones_wait() {
+    fn old_recordings_go() {
         let t = tmp("purge");
         let mut s = Store::open(&t.0).unwrap();
         let d = 86_400_000u64;
         let n = now();
-        for (k, f) in [(40, false), (10, false), (9, true), (1, false)] {
-            let mut i = item(n - k * d, "", "x");
-            i.failed = f;
+        for k in [40, 10, 1] {
+            let i = item(n - k * d, "", "x");
             std::fs::write(s.audio(i.id), b"x").unwrap();
             s.add(i).unwrap();
         }
         s.purge(n).unwrap();
-        assert_eq!(s.history.iter().map(|i| i.audio).collect::<Vec<_>>(), [false, false, true, true]);
-        assert!(!s.audio(n - 10 * d).exists() && s.audio(n - 9 * d).exists());
+        assert_eq!(s.history.iter().map(|i| i.audio).collect::<Vec<_>>(), [false, false, true]);
+        assert!(!s.audio(n - 10 * d).exists() && s.audio(n - d).exists());
         s.settings.text_days = 30;
         s.purge(n).unwrap();
-        assert_eq!(s.history.len(), 3);
+        assert_eq!(s.history.len(), 2);
         s.remove(n - d).unwrap();
-        assert!(!s.audio(n - d).exists() && s.history.len() == 2);
+        assert!(!s.audio(n - d).exists() && s.history.len() == 1);
+    }
+    #[test]
+    fn what_was_not_recognized_is_never_listed() {
+        let t = tmp("failed");
+        let mut s = Store::open(&t.0).unwrap();
+        s.add(item(1, "Slack", "a")).unwrap();
+        s.add(Item { failed: true, ..item(2, "Slack", "") }).unwrap();
+        assert_eq!(s.find("", 0, 9).iter().map(|i| i.id).collect::<Vec<_>>(), [1]);
+        assert_eq!(s.find("slack", 0, 9).len(), 1);
+        // what only has to be tried again is
+        s.add(Item { waiting: true, ..item(3, "Slack", "") }).unwrap();
+        assert_eq!(s.find("", 0, 9).iter().map(|i| i.id).collect::<Vec<_>>(), [3, 1]);
+        // until its sound is deleted
+        s.purge(now()).unwrap();
+        assert_eq!(s.find("", 0, 9).iter().map(|i| i.id).collect::<Vec<_>>(), [1]);
     }
     #[test]
     fn search_ignores_marks() {

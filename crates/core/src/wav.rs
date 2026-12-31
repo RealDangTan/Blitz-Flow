@@ -103,6 +103,22 @@ pub fn read(p: &Path) -> io::Result<Vec<f32>> {
     Err(bad())
 }
 
+/// 16 kHz sound at the rate a loudspeaker wants.
+pub fn at_rate(x: &[f32], rate: u32) -> Vec<f32> {
+    const HIGH: u32 = 48_000;
+    let y = tinyasr::lid::resample(x, RATE, HIGH);
+    if rate == HIGH {
+        return y;
+    }
+    // three samples for every one there was: straight lines between them are good enough
+    let n = (y.len() as u64 * rate as u64 / HIGH as u64) as usize;
+    (0..n).map(|i| {
+        let p = i as f64 * HIGH as f64 / rate as f64;
+        let k = (p as usize).min(y.len() - 1);
+        y[k] + (y[(k + 1).min(y.len() - 1)] - y[k]) * (p - k as f64) as f32
+    }).collect()
+}
+
 /// Turns a live device stream into 16 kHz mono without clicks at the block edges.
 pub struct Resampler {
     step: f64,
@@ -162,6 +178,17 @@ mod tests {
         std::fs::write(&p, b"nope").unwrap();
         assert!(read(&p).is_err());
         std::fs::remove_file(&p).ok();
+    }
+    #[test]
+    fn plays_at_any_rate() {
+        let x: Vec<f32> = (0..RATE).map(|i| (i as f32 / RATE as f32 * 440.0 * std::f32::consts::TAU).sin()).collect();
+        for rate in [22_050u32, 44_100, 48_000, 96_000, 192_000] {
+            let y = at_rate(&x, rate);
+            assert!(y.len().abs_diff(rate as usize) < 4, "{rate}: {}", y.len());
+            let crossings = y.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+            assert!((438..=441).contains(&crossings), "{rate}: {crossings}");
+        }
+        assert!(at_rate(&[], 44_100).is_empty());
     }
     #[test]
     fn resampler_keeps_tone_and_length_in_any_block_size() {

@@ -15,7 +15,7 @@ fn say<E: std::fmt::Display>(e: E) -> String {
     tr!("Could not save ({e}).", "Không lưu được ({e}).")
 }
 fn light(i: &Item) -> Value {
-    json!({"id": i.id, "app": i.app, "text": i.text, "secs": i.secs, "ai": i.ai, "loose": i.loose, "failed": i.failed, "audio": i.audio})
+    json!({"id": i.id, "app": i.app, "text": i.text, "secs": i.secs, "ai": i.ai, "loose": i.loose, "waiting": i.waiting, "audio": i.audio})
 }
 
 #[tauri::command]
@@ -27,7 +27,7 @@ fn boot() -> R<Value> {
     let perms = os::perms();
     #[cfg(not(target_os = "android"))]
     let perms = Value::Null;
-    Ok(json!({"settings": s.settings, "key": !flow::lock(&c.key).is_empty(), "dict": s.data.dict, "snips": s.data.snips, "notes": s.data.notes, "today": s.today(),
+    Ok(json!({"settings": s.settings, "keys": c.keyed(), "dict": s.data.dict, "snips": s.data.snips, "notes": s.data.notes, "today": s.today(),
         "os": std::env::consts::OS, "version": env!("CARGO_PKG_VERSION"), "missing": missing, "perms": perms, "loose": s.history.iter().rev().take(1).find(|i| i.loose).map(light)}))
 }
 
@@ -44,6 +44,13 @@ fn set(app: AppHandle, patch: Value) -> R<Settings> {
     let mut n: Settings = serde_json::from_value(v).map_err(say)?;
     for b in [&n.binds.hold, &n.binds.hands_free, &n.binds.command, &n.binds.paste_last] {
         Binds::check(b)?;
+    }
+    if n.api != s.settings.api {
+        n.api = llm::address(&n.api)?;
+        if n.api != s.settings.api && patch.get("model").is_none() {
+            // a model belongs to the service it was chosen from
+            (n.model, n.think_off) = (String::new(), false);
+        }
     }
     n.speak();
     let (old, now) = (std::mem::replace(&mut s.settings, n.clone()), blitz_core::store::now());
@@ -197,18 +204,26 @@ async fn ask_keys() -> R<Vec<String>> {
     Binds::check(&k)?;
     Ok(k)
 }
+/// Keeps the key of `api`, else of the address in use, or forgets it when empty. Gives back the addresses that have one.
 #[tauri::command]
-fn ai_key(key: String) -> R<bool> {
+fn ai_key(key: String, api: Option<String>) -> R<Vec<String>> {
     let c = core()?;
-    if key.trim().is_empty() {
+    let api = api.unwrap_or_else(|| c.store().settings.api.clone());
+    if key.trim().is_empty() && api == llm::OPENROUTER {
         crate::langs::home(&c)?;
     }
-    c.set_key(&key)?;
-    Ok(!key.trim().is_empty())
+    c.set_key(api, &key)
 }
 #[tauri::command]
 async fn ai_models() -> R<Vec<llm::Model>> {
-    llm::models()
+    let c = core()?;
+    let api = c.store().settings.api.clone();
+    llm::models(&api, &c.key(&api))
+}
+/// Whether the Claude or ChatGPT plan of this computer can be used, and with which models.
+#[tauri::command]
+async fn ai_plan(who: llm::Source) -> R<Value> {
+    core()?.plan(who)
 }
 #[tauri::command]
 async fn speech_models() -> R<Vec<cloud::Voice>> {
@@ -218,7 +233,7 @@ async fn speech_models() -> R<Vec<cloud::Voice>> {
 #[tauri::command]
 async fn ai_try(text: String) -> R<String> {
     let t = llm::Task::Tidy { tone: llm::Tone::Normal, strong: false };
-    core()?.ask_ai(&t, &text, &[], std::time::Duration::from_secs(20))
+    core()?.ask_ai(&t, &text, &[], std::time::Duration::from_secs(20), None)
 }
 /// What the AI cost, as counted here.
 #[tauri::command]
@@ -242,7 +257,7 @@ fn stats() -> R<Value> {
 #[tauri::command]
 fn meetings() -> R<Value> {
     let c = core()?;
-    let rec = flow::lock(&c.meeting).as_ref().map(|r: &meet::Running| json!({"secs": r.start.elapsed().as_secs(), "alone": r.alone, "id": r.id}));
+    let rec = flow::lock(&c.meeting).as_ref().map(|r: &meet::Running| json!({"secs": r.start.elapsed().as_secs(), "alone": r.alone, "room": r.room, "id": r.id}));
     let s = c.store();
     Ok(json!({"rec": rec, "list": s.data.meetings}))
 }
@@ -278,18 +293,32 @@ mod desk {
                 if let Ok(c) = core() {
                     c.watched.store(false, SeqCst);
                 }
+                crate::play::stop();
                 w.destroy().ok();
             }
             ("open", _) => crate::open_main(&app),
             ("fit", Some(w)) => crate::fit(&w, dpr.unwrap_or(1.0)),
+            ("ready", Some(w)) => crate::ready(&w),
             _ => {}
         }
     }
+    /// Plays a recording, or stops with none given.
     #[tauri::command]
-    pub fn dock(win: tauri::WebviewWindow, what: &str, x: f64, y: f64, dpr: Option<f64>) {
+    pub async fn play(id: Option<u64>) -> R<u64> {
+        let c = core()?;
+        match id {
+            Some(id) => crate::play::play(&c, id),
+            None => {
+                crate::play::stop();
+                Ok(0)
+            }
+        }
+    }
+    #[tauri::command]
+    pub fn dock(win: tauri::WebviewWindow, what: &str, x: f64, y: f64, w: Option<f64>, h: Option<f64>, dpr: Option<f64>) {
         use crate::dock::*;
         match what {
-            "size" => size(x, y, dpr.unwrap_or(1.0) / win.scale_factor().unwrap_or(1.0)),
+            "size" => size(&win, (x, y, w.unwrap_or(0.0), h.unwrap_or(0.0)), dpr.unwrap_or(1.0)),
             "drag" => drag(Some((x, y))),
             "drop" => drop_here(),
             "close" => release(),
@@ -309,6 +338,9 @@ mod desk {
         let _ = (x, y);
         os::setup(what);
     }
+    /// The page plays it itself here.
+    #[tauri::command]
+    pub fn play() {}
 }
 
 /// "state", "add" or "drop" a language, "forget" or "restore" TinyASR.
@@ -345,5 +377,5 @@ fn update(what: String) -> R<Value> {
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, speech_models, ai_try, ai_bill, ai_account, stats, meetings, meet, update, langs, desk::window, desk::dock]
+    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_plan, speech_models, ai_try, ai_bill, ai_account, stats, meetings, meet, update, langs, desk::window, desk::dock, desk::play]
 }

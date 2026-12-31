@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
 use windows::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CryptProtectData, CryptUnprotectData};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
@@ -22,11 +22,6 @@ use windows::core::{BOOL, HSTRING, PWSTR, w};
 const OURS: usize = 0x424C_4954;
 const TEXT: u32 = 13; // CF_UNICODETEXT
 
-/// The language Windows itself is shown in.
-pub fn vietnamese() -> bool {
-    // the low ten bits are the language, the rest its country
-    unsafe { GetUserDefaultUILanguage() & 0x3FF == 0x2A }
-}
 
 // ---- which app ----
 
@@ -568,6 +563,17 @@ pub fn float(win: &tauri::WebviewWindow, at: Option<(f64, f64, f64, f64)>, show:
         }
         let (x, y, w, hh, f) = at.map_or((0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE), |(x, y, w, h)| (x.round() as i32, y.round() as i32, w.round() as i32, h.round() as i32, SET_WINDOW_POS_FLAGS(0)));
         SetWindowPos(h, Some(HWND_TOPMOST), x, y, w, hh, f | SWP_NOACTIVATE | SWP_SHOWWINDOW).ok();
+    }
+}
+
+/// Only this part of the small button's window can be seen and clicked: left, top, width, height. Beside it the mouse
+/// reaches the app underneath.
+pub fn shape(win: &tauri::WebviewWindow, (x, y, w, h): (f64, f64, f64, f64)) {
+    let Ok(win) = win.hwnd() else { return };
+    unsafe {
+        let r = CreateRectRgn(x.floor() as i32, y.floor() as i32, (x + w).ceil() as i32, (y + h).ceil() as i32);
+        // from here on it belongs to Windows
+        SetWindowRgn(HWND(win.0), Some(r), false);
     }
 }
 

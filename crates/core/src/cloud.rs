@@ -1,5 +1,5 @@
 //! Speech to words by a model on OpenRouter, for people who choose one over the model on their device.
-use crate::{asr::{self, AUTO, Transcript, Word}, llm::{agent, explain, list, num}, tr, wav};
+use crate::{asr::{self, AUTO, Transcript, Word}, llm::{OPENROUTER, agent, explain, list, num}, tr, wav};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -158,13 +158,13 @@ impl Client {
             r = post(false)?;
         }
         if r.status() != 200 {
-            return Err(explain(r.status().as_u16()).into());
+            return Err(explain(r.status().as_u16(), OPENROUTER));
         }
         let v: Value = r.body_mut().read_json().map_err(|_| slow())?;
         if let Some(usd) = v["usage"]["cost"].as_f64() {
             paid(usd);
         }
-        let text = v["text"].as_str().ok_or(explain(0))?.into();
+        let text = v["text"].as_str().ok_or_else(|| explain(0, OPENROUTER))?.into();
         let times = v["words"].as_array().into_iter().flatten().filter_map(|w| Some((w["start"].as_f64()? as f32, w["end"].as_f64()? as f32))).collect();
         Ok(Answer { text, times })
     }

@@ -13,6 +13,7 @@ pub struct Mic {
 }
 
 #[cfg_attr(target_os = "android", allow(dead_code))]
+#[derive(Clone)]
 pub enum From {
     Mic(String),
     Computer,
@@ -36,7 +37,8 @@ fn fake(mut sink: Sink, path: String) -> Result<Mic, String> {
 }
 
 pub fn open(from: From, sink: Sink) -> Result<Mic, String> {
-    if let Ok(p) = std::env::var("BLITZFLOW_TEST_WAV") {
+    // stands in for the microphone only, so that the sound of the computer can be tested for real
+    if matches!(from, From::Mic(_)) && let Ok(p) = std::env::var("BLITZFLOW_TEST_WAV") {
         return fake(sink, p);
     }
     // only root or the app itself can put a file here

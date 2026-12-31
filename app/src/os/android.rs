@@ -50,10 +50,6 @@ fn ask(name: &str) -> String {
     call(name, "()Ljava/lang/String;", &[], text).unwrap_or_default()
 }
 
-/// The language the phone is set to.
-pub fn vietnamese() -> bool {
-    ask("phoneLanguage") == "vi"
-}
 /// The language of our screens, for the button.
 #[unsafe(no_mangle)]
 extern "system" fn Java_vn_blitz_flow_Native_vietnamese(_: JNIEnv, _: JObject) -> jboolean {

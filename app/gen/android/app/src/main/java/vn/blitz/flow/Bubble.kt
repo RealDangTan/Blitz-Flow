@@ -6,6 +6,7 @@ import android.graphics.*
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -58,6 +59,11 @@ class Bubble(c: Context) : LinearLayout(c) {
       "error" -> addView(card(s.optString("text"), false))
       "loose" -> addView(card(s.optString("text"), true))
       else -> addView(Key(48, 44, GREEN, tr("Tap to talk", "Bấm để nói")) { k, w, h -> mark(k, w, h, 0xFFF3F6EC.toInt(), false) }.drags())
+    }
+    // the window takes its new size at once; what it holds grows into it
+    if (phase != was) for (i in 0 until childCount) getChildAt(i).run {
+      scaleX = .8f; scaleY = .8f; alpha = .2f
+      animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).setInterpolator(DecelerateInterpolator(1.8f))
     }
   }
   private fun gap() = addView(View(context), LayoutParams(px(6), 1))

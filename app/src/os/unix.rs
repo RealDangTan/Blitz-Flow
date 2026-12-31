@@ -15,15 +15,6 @@ fn run(cmd: &str, a: &[&str]) -> Option<String> {
     (o.status.success() && !s.is_empty()).then_some(s)
 }
 
-/// The first of the user's languages, as in ("vi-VN", "en-VN").
-#[cfg(target_os = "macos")]
-pub fn vietnamese() -> bool {
-    run("defaults", &["read", "-g", "AppleLanguages"]).is_some_and(|s| s.trim_start_matches(|c: char| !c.is_alphabetic()).starts_with("vi"))
-}
-#[cfg(target_os = "linux")]
-pub fn vietnamese() -> bool {
-    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty()).is_some_and(|v| v.starts_with("vi"))
-}
 
 #[cfg(target_os = "macos")]
 pub fn target() -> Target {
@@ -141,6 +132,8 @@ pub fn float(win: &tauri::WebviewWindow, at: Option<(f64, f64, f64, f64)>, show:
     }
     win.show().ok();
 }
+/// Here the mouse is let through instead, see dock.rs.
+pub fn shape(_: &tauri::WebviewWindow, _: (f64, f64, f64, f64)) {}
 /// The file itself is private to the user (mode 0600).
 pub fn seal(s: &str) -> Result<Vec<u8>, String> {
     Ok(s.as_bytes().to_vec())

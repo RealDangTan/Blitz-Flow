@@ -2,7 +2,7 @@ name: build
 on:
   push: { branches: [main], paths-ignore: ['**.md'] }
   workflow_dispatch:
-    inputs: { release: { description: 'Publish as a trial release with this tag', default: '' } }
+    inputs: { release: { description: 'Publish a release with this tag', default: '' } }
 permissions: { contents: read }
 env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0 }
 
@@ -56,6 +56,18 @@ jobs:
       - run: cargo tauri build --config app/tauri.desktop.json ${{ matrix.args }}
         shell: bash
         env: { APPLE_SIGNING_IDENTITY: '-' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            target/**/release/bundle/nsis/*.exe
+            target/**/release/bundle/dmg/*.dmg
+            target/**/release/bundle/deb/*.deb
+            target/**/release/bundle/appimage/*.AppImage
+      # GitHub's Windows has no sound card. This adds one whose loudspeaker is its own microphone, after the files to publish are safe.
+      - uses: LABSN/sound-ci-helpers@55846af113d30a2e6aa99be178b41a59ea92c759
+        if: runner.os == 'Windows'
       - name: Use the real app on this desktop
         if: runner.os == 'Windows'
         shell: pwsh
@@ -68,15 +80,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'
         with: { name: windows-test, path: 'e2e/*.png' }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.name }}
-          if-no-files-found: error
-          path: |
-            target/**/release/bundle/nsis/*.exe
-            target/**/release/bundle/dmg/*.dmg
-            target/**/release/bundle/deb/*.deb
-            target/**/release/bundle/appimage/*.AppImage
 
   android:
     runs-on: ubuntu-latest
@@ -154,4 +157,4 @@ jobs:
           mkdir -p dist
           find got/windows got/macos got/linux got/android -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.apk' \) -exec cp {} dist/ \;
           cd dist && ls -la && sha256sum * > SHA256SUMS.txt && cd ..
-          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "BlitzFlow $TAG" --notes-file .github/release.md dist/*
+          gh release create "$TAG" --latest --target "$GITHUB_SHA" --title "BlitzFlow $TAG" --notes-file .github/release.md dist/*

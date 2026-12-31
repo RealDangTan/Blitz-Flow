@@ -34,6 +34,8 @@ pub struct Meeting {
     /// Empty until the AI names it; the screens then go by the time of day.
     pub title: String,
     pub secs: f32,
+    /// In person: one microphone hears everybody, so every line stands under `me` and has no name.
+    pub room: bool,
     pub lines: Vec<Line>,
     /// Seconds each side spoke in each of 36 equal slices.
     pub me: Vec<f32>,
@@ -88,7 +90,8 @@ impl Meeting {
         self.lines = lines.into_iter().map(|l| l.0).collect();
     }
     pub fn transcript(&self) -> String {
-        self.lines.iter().map(|l| format!("[{}:{:02}] {}: {}", l.at as u32 / 60, l.at as u32 % 60, if l.me { me() } else { them() }, l.text)).collect::<Vec<_>>().join("\n")
+        let name = |l: &Line| if self.room { String::new() } else { format!("{}: ", if l.me { me() } else { them() }) };
+        self.lines.iter().map(|l| format!("[{}:{:02}] {}{}", l.at as u32 / 60, l.at as u32 % 60, name(l), l.text)).collect::<Vec<_>>().join("\n")
     }
     pub fn apply(&mut self, v: &serde_json::Value) {
         if let Some(t) = v["title"].as_str().filter(|t| !t.trim().is_empty()) {
@@ -115,6 +118,8 @@ mod tests {
         assert!(m.transcript().starts_with("[0:00] You: chào anh\n[0:02] Them: chào em,"));
         m.apply(&serde_json::json!({"title": "Họp", "summary": "Xong.", "todos": [{"text": "Gửi", "who": "Them"}, {"who": "x"}]}));
         assert_eq!((m.title.as_str(), m.todos.len(), m.todos[0].who), ("Họp", 1, Who::Them));
+        m.room = true;
+        assert!(m.transcript().starts_with("[0:00] chào anh\n"));
         m.fill(&[], &[], 0.0);
         assert!(m.lines.is_empty());
     }

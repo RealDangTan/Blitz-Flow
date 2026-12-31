@@ -5,6 +5,8 @@ mod flow;
 mod meet;
 mod mic;
 mod os;
+#[cfg(desktop)]
+mod play;
 mod update;
 mod langs;
 
@@ -18,18 +20,35 @@ const WIDE: f64 = 420.0;
 #[cfg(desktop)]
 const TALL: f64 = 720.0;
 
+/// The page has its right size and something to show.
+#[cfg(desktop)]
+static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Brings the main window to the front.
+#[cfg(desktop)]
+pub fn ready(w: &tauri::WebviewWindow) {
+    READY.store(true, std::sync::atomic::Ordering::SeqCst);
+    w.unminimize().ok();
+    w.show().ok();
+    w.set_focus().ok();
+}
+
 /// Opens the main window, or brings it forward. It is thrown away on close, which frees most of the memory.
+/// A new one stays hidden until its page asks for it (`ready`), or everybody would see it empty and in the wrong size first.
 #[cfg(desktop)]
 pub fn open_main(app: &tauri::AppHandle) {
+    use std::sync::atomic::Ordering::SeqCst;
     if let Some(w) = app.get_webview_window("main") {
-        w.unminimize().ok();
-        w.show().ok();
-        w.set_focus().ok();
+        if READY.load(SeqCst) {
+            ready(&w);
+        }
         return;
     }
+    READY.store(false, SeqCst);
     let app = app.clone();
     // building a window inside an event handler can lock up on Windows
     std::thread::spawn(move || {
+        *flow::lock(&ZOOM) = 1.0;
         let r = os::browser(tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::App("index.html".into())))
             .title("BlitzFlow")
             .inner_size(WIDE, TALL)
@@ -39,11 +58,18 @@ pub fn open_main(app: &tauri::AppHandle) {
             .decorations(false)
             .shadow(true)
             .center()
+            .visible(false)
             .background_color(tauri::window::Color(11, 74, 61, 255))
             .build();
-        *flow::lock(&ZOOM) = 1.0;
-        if let Err(e) = r {
-            eprintln!("window: {e}");
+        match r {
+            Err(e) => eprintln!("window: {e}"),
+            Ok(w) => {
+                // whatever keeps the page from asking, a window has to appear
+                std::thread::sleep(std::time::Duration::from_secs(4));
+                if !READY.load(SeqCst) {
+                    ready(&w);
+                }
+            }
         }
     });
 }
