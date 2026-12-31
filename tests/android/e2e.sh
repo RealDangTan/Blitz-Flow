@@ -10,7 +10,15 @@ check() { if [ "$2" = 0 ]; then alive; echo "ok   $1"; else alive; echo "FAIL $1
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 box() { adb shell dumpsys window windows | awk '/Window #.*BlitzFlow button/{f=1} f&&/[ m]?[fF]rame=\[/{print; exit}' | grep -oE 'frame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]' | head -1 | grep -oE '[-0-9]+' | tr '\n' ' '; }
 tap() { set -- $(box); [ $# -ge 4 ] && adb shell input tap $((($1 * ${T:-1} + $3) / (${T:-1} + 1))) $((($2 + $4) / 2)); }
-field() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml | grep -oE '<node[^>]*class="android.widget.(EditText|AutoCompleteTextView)"[^>]*>' | grep -oE ' text="[^"]*"' | head -1; }
+# the reader sometimes comes back with nothing at all, not even an empty box; it also switches our service off for a moment
+field() {
+  for _ in 1 2 3 4; do
+    adb shell rm -f /sdcard/u.xml; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+    X=$(adb shell cat /sdcard/u.xml 2>/dev/null | grep -oE '<node[^>]*class="android.widget.(EditText|AutoCompleteTextView)"[^>]*>' | grep -oE ' text="[^"]*"' | head -1)
+    [ -n "$X" ] && break; sleep 2
+  done
+  echo "$X"; for _ in $(seq 10); do [ -n "$(box)" ] && break; sleep 1; done
+}
 
 # emulators can be slow: wait until this many texts are in history. Reading the screen with uiautomator would switch our service off meanwhile.
 said() { for _ in $(seq 40); do [ "$(adb shell "cat /data/data/$P/files/history.jsonl 2>/dev/null | wc -l" | tr -d ' \r')" -ge "$1" ] && break; sleep 1; done; sleep 2; }
