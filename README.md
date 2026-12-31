@@ -1,281 +1,310 @@
 <div align="center">
 
-<img src="docs/anh/cover.webp" alt="BlitzFlow: giữ một phím, nói, thả ra là có chữ. Tiếng nói thành chữ ngay trên máy bạn, không cần mạng." width="100%">
+<img src="docs/anh/cover.webp" alt="BlitzFlow. Hold a key. Talk. Let go, and it's typed. Speech to text on your own device, no internet needed." width="100%">
 
 <br><br>
 
-[![Ủng hộ qua GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/RealDangTan)
-[![Mời mình ly cà phê](https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/ledangtan53)
-[![Chuyển khoản VietQR](https://img.shields.io/badge/VietQR-Techcombank-e4002b?style=for-the-badge&labelColor=06302a)](#ủng-hộ-dự-án)
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/RealDangTan)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/ledangtan53)
+[![VietQR](https://img.shields.io/badge/VietQR-Techcombank-e2231a?style=for-the-badge)](#support-the-project)
 
-[![Bản mới nhất](https://img.shields.io/github/v/release/RealDangTan/Blitz-Flow?include_prereleases&style=for-the-badge&label=b%E1%BA%A3n%20m%E1%BB%9Bi&labelColor=06302a&color=ffe23d)](https://github.com/RealDangTan/Blitz-Flow/releases)
-[![Tiếng nói ở lại trên máy](https://img.shields.io/badge/ti%E1%BA%BFng%20n%C3%B3i-%E1%BB%9F%20l%E1%BA%A1i%20tr%C3%AAn%20m%C3%A1y-9ad9c2?style=for-the-badge&labelColor=06302a)](#riêng-tư)
-[![Viết bằng Rust](https://img.shields.io/badge/vi%E1%BA%BFt%20b%E1%BA%B1ng-Rust-ff7a5b?style=for-the-badge&labelColor=06302a)](#bên-trong)
+[![Latest version](https://img.shields.io/github/v/release/RealDangTan/Blitz-Flow?include_prereleases&style=flat-square&label=download&labelColor=06302a&color=ffe23d)](https://github.com/RealDangTan/Blitz-Flow/releases)
+[![Your voice stays on your device](https://img.shields.io/badge/your%20voice-stays%20on%20device-9ad9c2?style=flat-square&labelColor=06302a)](#privacy)
+[![74 languages](https://img.shields.io/badge/languages-74-f3f6ec?style=flat-square&labelColor=06302a)](#74-languages)
+[![Written in Rust](https://img.shields.io/badge/written%20in-Rust-ff7a5b?style=flat-square&labelColor=06302a)](#under-the-hood)
 
-**[Ủng hộ](#ủng-hộ-dự-án)** · **[Tải về](#tải-về)** · **[Nói lộn xộn cũng được](#nói-lộn-xộn-cũng-được)** · **[Nút nổi](#một-nút-nhỏ-ở-cạnh-màn-hình)** · **[Cuộc họp](#ghi-cuộc-họp)** · **[AI](#ai-chỉ-khi-bạn-muốn)** · **[Điện thoại](#trên-điện-thoại)** · **[Phím tắt](#phím-tắt)** · **[Riêng tư](#riêng-tư)** · **[Bên trong](#bên-trong)**
+**[Download](#download)** · **[Clean-up](#talk-the-way-you-talk)** · **[Languages](#74-languages)** · **[Floating button](#a-small-button-at-the-edge-of-your-screen)** · **[Meetings](#meetings)** · **[AI](#ai-only-if-you-want-it)** · **[Phone](#on-your-phone)** · **[Shortcuts](#shortcuts)** · **[Privacy](#privacy)** · **[Under the hood](#under-the-hood)**
 
 </div>
 
-BlitzFlow giúp bạn nói thay vì gõ. Đặt con trỏ vào ô bất kỳ, giữ `Caps Lock`, nói, rồi thả ra: chữ nằm ngay ở đó, đã bỏ "ờ", "ừm" và sửa theo lời bạn vừa đính chính. Máy bạn tự nhận dạng tiếng nói, nên mất mạng vẫn dùng được và bản ghi âm không đi đâu cả.
+BlitzFlow lets you talk instead of type. Put the cursor in any text box, hold a key (`Caps Lock` on Windows), speak, and let go. Your words appear right there, with the "ums" gone. Speech is recognized on your own computer or phone, so it works offline and your recordings never leave the device.
 
-**[Tải miễn phí cho Windows, Android, macOS và Linux](#tải-về)**
+**[Get it free for Windows, Android, macOS and Linux](#download)**
 
-<img src="docs/anh/demo.webp" alt="Giữ Caps Lock và nói: Ờ, chiều mai mình họp lúc 2 giờ à không 3 giờ nhé. Thả phím, trong khung chat hiện ra: Chiều mai mình họp lúc 3 giờ nhé." width="100%">
+<img src="docs/anh/demo.webp" alt="Hold Caps Lock and say: Um, let's ship it on Friday, I mean Monday. Let go, and the chat box reads: Let's ship it on Monday." width="100%">
 
-## Ủng hộ dự án
+## Support the project
 
 <table>
 <tr>
-<td valign="middle">
+<td valign="top">
 
-BlitzFlow miễn phí. Bạn ủng hộ hay không thì mọi tính năng vẫn như nhau. Nếu app giúp bạn đỡ mỏi tay, bạn có thể mời mình ly cà phê:
+BlitzFlow is free, and every feature stays the same whether or not you donate. If it saves your hands some typing, you can:
 
-- **[GitHub Sponsors](https://github.com/sponsors/RealDangTan)**
-- **[Buy Me a Coffee](https://buymeacoffee.com/ledangtan53)**
-- **Chuyển khoản trong Việt Nam:** Techcombank, số tài khoản `8383838354`, hoặc quét mã VietQR bằng app ngân hàng. Số tiền do bạn tự nhập.
+- **Anywhere in the world:** [buy me a coffee](https://buymeacoffee.com/ledangtan53) or [sponsor me on GitHub](https://github.com/sponsors/RealDangTan).
+- **In Vietnam:** scan the VietQR code with your banking app and enter any amount. It goes to Techcombank, account number `8383838354`.
 
-Ở ngoài Việt Nam, bạn dùng một trong hai đường link phía trên nhé.
+A star on this repository helps too.
 
 </td>
-<td width="200" align="center" valign="middle">
-<img src="docs/anh/vietqr.png" alt="Mã VietQR chuyển khoản tới Techcombank, số tài khoản 8383838354" width="180">
-<br>
-<sub>VietQR, chỉ dùng ở Việt Nam</sub>
+<td width="190" align="center">
+<img src="docs/anh/vietqr.png" alt="VietQR code for a transfer to Techcombank, account number 8383838354" width="170">
 </td>
 </tr>
 </table>
 
-## Tải về
+## Download
 
-**[Mở trang tải bản mới nhất](https://github.com/RealDangTan/Blitz-Flow/releases)**, rồi chọn file cho máy của bạn:
+**[Open the releases page](https://github.com/RealDangTan/Blitz-Flow/releases)** and pick the file for your device:
 
-| Máy của bạn | Chọn file | Lần mở đầu tiên |
-|---|---|---|
-| **Windows** 10, 11 | `BlitzFlow_…_x64-setup.exe` | Windows báo app lạ: bấm **More info**, rồi **Run anyway** |
-| **Android** 8 trở lên | `BlitzFlow-android-arm64.apk` | Cho cài từ nguồn này, mở app, bật **Micro** và **Trợ năng** |
-| **macOS** 12 trở lên | `BlitzFlow_…_universal.dmg` | Vào System Settings, Privacy & Security, bấm **Open Anyway**, rồi cho quyền Microphone và Accessibility |
-| **Linux** (X11) | `.deb` hoặc `.AppImage` | Cần `xdotool`. Wayland chặn phím toàn hệ thống nên thiếu một phần |
+| Your device | File | Size | The first time you open it |
+|---|---|---|---|
+| **Windows** 10, 11 | `BlitzFlow_…_x64-setup.exe` | 40 MB | Windows warns about an unknown app: click **More info**, then **Run anyway** |
+| **Android** 8 or later | `BlitzFlow-android-arm64.apk` | 47 MB | Allow installs from this source, open the app, then turn on **Microphone** and **Accessibility** |
+| **macOS** 12 or later | `BlitzFlow_…_universal.dmg` | 46 MB | In System Settings, Privacy & Security, click **Open Anyway**, then allow Microphone and Accessibility |
+| **Linux** (X11) | `.deb` or `.AppImage` | 42 or 117 MB | Needs `xdotool`. Wayland blocks system-wide shortcuts, so some features are missing there |
 
-BlitzFlow đang là bản thử. Bộ cài kèm sẵn tiếng Anh, còn tiếng Việt tải thêm một lần khoảng 37 MB ngay ở màn hình đầu tiên.
+English works as soon as you install. Most other languages are [one download each](#74-languages).
+
+### Menus in version 0.1.5
+
+BlitzFlow is an early release. You can dictate in all 74 languages, but **in version 0.1.5 the menus are still in Vietnamese**. The pictures on this page show the English interface, which is being finished now. Until it is out, this list will get you around.
 
 <details>
-<summary><b>In English</b></summary>
+<summary><b>What the Vietnamese labels mean</b></summary>
 <br>
 
-BlitzFlow is a free push-to-talk dictation app for Windows, Android, macOS and Linux. Hold a key, speak, let go, and the cleaned-up text lands where your cursor is. Speech recognition runs entirely on your device with [TinyASR](https://github.com/dkaraush/tinyasr), in 74 languages. The interface is in Vietnamese for now. Get it from [Releases](https://github.com/RealDangTan/Blitz-Flow/releases). To support the project from outside Vietnam, please use [GitHub Sponsors](https://github.com/sponsors/RealDangTan) or [Buy Me a Coffee](https://buymeacoffee.com/ledangtan53).
+| You see | It means |
+|---|---|
+| Bạn nói tiếng gì? | What language do you speak? (first screen) |
+| Tiếng Anh, có sẵn | English, included |
+| Ngôn ngữ khác | Other languages |
+| Tải / Thêm | Download / Add |
+| Giữ để nói | Hold to talk |
+| Nói · Ghi chú · Từ · Viết lại | Talk · Notes · Words · Rewrite (the four tabs) |
+| Từ điển / Đoạn tắt | Dictionary / Snippets |
+| Ghi cuộc họp | Record a meeting |
+| Cài đặt | Settings (the sliders icon at the top) |
+| Tự cập nhật | Automatic updates |
 
 </details>
 
-## Nói lộn xộn cũng được
+## Talk the way you talk
 
-Không ai nói tròn câu ngay từ đầu. BlitzFlow dọn lại giúp bạn, ngay trên máy và không cần AI:
+Nobody speaks in finished sentences. BlitzFlow tidies up on your device, without any AI:
 
-| Bạn nói | Chữ được dán |
+| You say | You get |
 |---|---|
-| Ờ, chiều mai mình họp lúc 2 giờ à không 3 giờ nhé, ừm nhớ mang file báo cáo. | Chiều mai mình họp lúc 3 giờ nhé, nhớ mang file báo cáo. |
-| Gửi cho anh Nam à nhầm anh Minh nhé. | Gửi cho anh Minh nhé. |
-| Cần mua thứ nhất sữa, thứ hai trứng, thứ ba bánh mì. | Cần mua<br>1. Sữa<br>2. Trứng<br>3. Bánh mì. |
-| Chào anh xuống dòng em gửi file. | Chào anh<br>Em gửi file. |
+| Um, let's ship it on Friday, I mean Monday. | Let's ship it on Monday. |
+| Let's meet at 2, no wait, 3 tomorrow, and uh, bring the report. | Let's meet at 3 tomorrow, and bring the report. |
+| Send the draft tonight. Scratch that. Send it tomorrow morning. | Send it tomorrow morning. |
+| I need three things. First, milk. Second, eggs. Third, bread. | I need three things.<br>1. Milk.<br>2. Eggs.<br>3. Bread. |
 
-Chỗ nào không chắc, app giữ nguyên lời bạn. Hỏi "Bạn có đi à không?" thì câu đó vẫn còn nguyên.
+When it isn't sure, it keeps your words. "I mean what I say" stays exactly that.
 
-<table>
-<tr>
-<td width="50%" valign="top">
-<img src="docs/anh/raw.webp" alt="Màn Lời gốc: từng từ đúng như đã nói, từ nói to thì chữ đậm và rộng hơn">
-<h4>Lời gốc vẫn còn đó</h4>
-Xem lại từng từ bạn đã nói và nghe lại bản ghi âm. Từ nào nói to thì chữ đậm hơn.
-</td>
-<td width="50%" valign="top">
-<img src="docs/anh/detail.webp" alt="Màn Đã gọn: câu sau khi dọn, có thể sửa lại">
-<h4>Sửa một lần, nhớ luôn</h4>
-Sửa một từ nghe nhầm, app hỏi có muốn nhớ không. Lần sau từ đó được viết đúng.
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<img src="docs/anh/words.webp" alt="Từ điển: đíp loi thành deploy, ghít hắp thành GitHub, phích ma thành Figma">
-<h4>Từ điển của riêng bạn</h4>
-Nói "ghít hắp", ra "GitHub". Thêm tên riêng để app nghe đúng hơn.
-</td>
-<td width="50%" valign="top">
-<img src="docs/anh/snippets.webp" alt="Đoạn tắt: địa chỉ nhà, chữ ký mail, lịch rảnh">
-<h4>Đoạn tắt</h4>
-Nói "địa chỉ nhà", app dán cả địa chỉ. Hợp với chữ ký mail và những câu hay lặp lại.
-</td>
-</tr>
-</table>
+These rules understand **English and Vietnamese**. In other languages you get the words as they were recognized, and your dictionary and snippets still apply.
 
-## Một nút nhỏ ở cạnh màn hình
-
-<img src="docs/anh/dock.webp" alt="Sáu trạng thái của nút nổi: nép ở cạnh, đang nghe, rảnh tay, đang viết, đã dán, và bảng giữ chữ khi bạn đổi app" width="100%">
-
-Nút nép ở một trong bốn cạnh màn hình và chỉ trượt ra khi chuột tới gần. Kéo nút để đổi cạnh. Khi nào thấy màu vàng là lúc đó micro đang mở.
-
-**Đổi app cũng không mất chữ.** Nếu bạn chuyển đi giữa chừng hoặc không có ô nào để dán, chữ nằm chờ trong một bảng nhỏ kèm nút Sao chép.
-
-## Ghi cuộc họp
+> [!TIP]
+> Correct yourself without stopping. After a long pause, BlitzFlow may end the sentence there and keep both versions.
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/anh/talk.webp" alt="Lời thoại cuộc họp, chia thành bên kia và bạn, có mốc thời gian">
-<h4>Ai nói gì, lúc nào</h4>
-Bấm một nút khi bắt đầu họp. App ghi tiếng bạn và tiếng bên kia thành hai phần riêng, rồi viết ra thành lời thoại ngay trên máy.
+<img src="docs/anh/raw.webp" alt="The original wording of a sentence, with louder words shown wider and bolder">
+<h4>Your exact words are still there</h4>
+See every word you said and play the recording back. The louder you said a word, the bolder it looks.
 </td>
 <td width="50%" valign="top">
-<img src="docs/anh/meeting.webp" alt="Tóm tắt cuộc họp: ra bản thử ngày 15/1, kèm hai việc cần làm">
-<h4>Tóm tắt và việc cần làm</h4>
-Nếu bật AI, bạn có thêm phần tóm tắt, danh sách việc kèm tên người làm, và ô để hỏi lại về cuộc họp.
+<img src="docs/anh/detail.webp" alt="The same sentence after clean-up, in an editable text area">
+<h4>Fix it once</h4>
+Correct a misheard word and BlitzFlow offers to remember it, so it comes out right next time.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/anh/words.webp" alt="The dictionary, pairing what is heard with what to write: GitHub, Kubernetes, Figma, Postgres">
+<h4>Your own dictionary</h4>
+Teach it names and jargon: what it hears on the left, what it should write on the right. That is how "get hub" becomes "GitHub".
+</td>
+<td width="50%" valign="top">
+<img src="docs/anh/snippets.webp" alt="Three snippets: a home address, an email signature and free times for a meeting">
+<h4>Snippets</h4>
+Say "my address" and the whole address is typed. Good for email signatures and anything you repeat.
 </td>
 </tr>
 </table>
 
-Máy nào không cho ghi tiếng bên kia thì app báo ngay lúc bắt đầu. Android chỉ cho ghi qua micro, nên hãy đặt điện thoại gần người nói.
-
-App còn có **Ghi chú** để nói nhanh một ý rồi lưu lại.
-
-## AI, chỉ khi bạn muốn
-
-Nhận dạng, dọn câu, từ điển, đoạn tắt và lời thoại cuộc họp đều chạy không cần AI. **AI mặc định tắt.** Khi cần câu chữ trau chuốt hơn, bạn dán khóa [OpenRouter](https://openrouter.ai) của mình vào và tự chọn model.
+## 74 languages
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/anh/tones.webp" alt="Chọn giọng cho từng app: Slack thân mật, Gmail lịch sự">
-<h4>Mỗi app một giọng</h4>
-Thân mật ở Slack, lịch sự ở Gmail, còn chỗ khác thì bình thường.
+<img src="docs/anh/langs.webp" alt="The language list: English and Spanish in use, others ready to download">
+<h4>Download only what you speak</h4>
+English, Spanish, Italian and Portuguese come with the app. Other languages are downloads of 30 to 40 MB, and work offline from then on. Turn on more than one and BlitzFlow works out which one you are speaking.
 </td>
 <td width="50%" valign="top">
-<img src="docs/anh/templates.webp" alt="Các mẫu viết lại gắn với phím Alt 1 tới Alt 4">
-<h4>Mẫu viết lại</h4>
-Trên Windows, bôi đen chữ ở app bất kỳ rồi bấm <code>Alt 1</code> để trau chuốt, <code>Alt 2</code> để biến thành prompt, hoặc mẫu bạn tự viết.
+<img src="docs/anh/stats.webp" alt="Statistics: 15,720 words spoken, a 30-day calendar, speaking speed and streak">
+<h4>See how much typing you skipped</h4>
+Words spoken, speaking speed, your daily streak and the apps you talk to most, over the last 30 days.
 </td>
 </tr>
 </table>
 
-- **Không phải chờ.** Quá 4 giây mà AI chưa trả lời, app dán luôn bản đã dọn trên máy.
-- **Biết rõ tốn bao nhiêu.** Màn Chi phí AI cho xem tiền hôm nay, tháng này và theo từng model.
-- **Ra lệnh bằng lời.** Bôi đen một đoạn, giữ `Ctrl Win Alt` và nói bạn muốn sửa thế nào.
-
-## 74 thứ tiếng
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<img src="docs/anh/langs.webp" alt="Danh sách ngôn ngữ: đang dùng tiếng Anh và tiếng Việt, các tiếng khác có nút Tải">
-<h4>Cần tiếng nào, tải tiếng đó</h4>
-Mỗi gói 30 đến 40 MB, tải một lần rồi dùng không cần mạng. Bật vài thứ tiếng cùng lúc thì app tự nhận ra bạn đang nói tiếng nào.
-</td>
-<td width="50%" valign="top">
-<img src="docs/anh/stats.webp" alt="Thống kê: 15.720 từ đã nói, lịch 30 ngày, tốc độ nói và các app hay dùng">
-<h4>Bạn đã đỡ gõ bao nhiêu</h4>
-Số từ, tốc độ nói, chuỗi ngày dùng liên tục và app bạn hay nói nhất trong 30 ngày qua.
-</td>
-</tr>
-</table>
-
-## Trên điện thoại
-
-<img src="docs/anh/phones.webp" alt="BlitzFlow trên Android: lịch sử hôm nay, màn đang nghe, và thống kê" width="100%">
-
-Trên Android, chạm vào ô gõ chữ ở app bất kỳ là nút BlitzFlow hiện ra cạnh bàn phím. Chạm để nói, chạm lại để viết. Bạn vẫn dùng bàn phím quen thuộc của mình.
+Each time you speak, BlitzFlow listens for one language. A foreign word in the middle of a sentence may be misheard, and the dictionary helps with the ones you use often.
 
 <details>
-<summary><b>Android báo mục Trợ năng bị hạn chế?</b></summary>
+<summary><b>All 74 languages</b></summary>
 <br>
 
-Mở Cài đặt, Ứng dụng, BlitzFlow, bấm dấu ba chấm ở góc trên, chọn **Cho phép cài đặt bị hạn chế**, rồi bật lại Trợ năng.
+**Included:** English, Spanish, Italian, Portuguese.
+
+**To download:** Afrikaans, Albanian, Amharic, Arabic, Armenian, Assamese, Azerbaijani, Bashkir, Belarusian, Bengali, Bosnian, Bulgarian, Burmese, Cantonese, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, Georgian, German, Greek, Gujarati, Hebrew, Hindi, Hungarian, Icelandic, Indonesian, Japanese, Kannada, Kazakh, Khmer, Korean, Kurdish (Kurmanji), Kurdish (Sorani), Kyrgyz, Lao, Latvian, Lithuanian, Macedonian, Malay, Malayalam, Mandarin Chinese, Marathi, Mongolian, Norwegian, Odia, Persian, Polish, Punjabi, Romanian, Russian, Serbian, Sinhala, Slovak, Slovenian, Swedish, Tajik, Tamil, Tatar, Telugu, Thai, Turkish, Turkmen, Ukrainian, Urdu, Uzbek, Vietnamese.
 
 </details>
 
-## Phím tắt
+## A small button at the edge of your screen
 
-| Phím trên Windows | Việc |
-|---|---|
-| Giữ `Caps Lock` | Nói, thả ra để dán |
-| Bấm `Caps Lock` hai lần | Nói mà không cần giữ, bấm lần nữa để dán |
-| Bấm `Caps Lock` một lần | Bật tắt chữ hoa như thường |
-| `Space` khi đang giữ, hoặc `Ctrl Win Space` | Rảnh tay |
-| `Esc` | Hủy |
-| `Alt Shift Z` | Dán lại câu cuối |
-| Giữ `Ctrl Win Alt` | Ra lệnh cho AI về đoạn đang bôi đen |
-| `Alt 1` tới `Alt 9` | Chạy mẫu viết lại trên đoạn đang bôi đen |
+<img src="docs/anh/dock.webp" alt="Six states of the floating button: tucked at the edge, listening, hands-free, writing, pasted, and a small panel that holds your text when you switch apps" width="100%">
 
-Trên macOS bạn dùng `Option + Space`, trên Linux dùng `F9`, cũng giữ hoặc bấm hai lần. Trên Windows, bốn phím chính đổi được trong Cài đặt.
+On a computer, the button hides at one of the four edges of the screen and slides out when the pointer comes near. Drag it to move it to another edge. Whenever you see yellow, the microphone is on.
 
-## Riêng tư
+**Switching apps doesn't lose your text.** If you move away while speaking, or there is no text box to type into, your words wait in a small panel with a Copy button.
 
-| Dữ liệu của bạn | Bình thường | Khi bạn bật AI |
+## Meetings
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/anh/talk.webp" alt="A meeting transcript split into you and the other side, with times">
+<h4>Who said what, and when</h4>
+Press one button when the meeting starts. On a computer, BlitzFlow records you and the other side separately, then turns both into a transcript on your device.
+</td>
+<td width="50%" valign="top">
+<img src="docs/anh/meeting.webp" alt="A meeting summary with a decision and a list of tasks">
+<h4>Summary and to-dos</h4>
+With AI turned on, you also get a summary, a list of who does what, and a box for asking questions about the meeting.
+</td>
+</tr>
+</table>
+
+BlitzFlow can tell you apart from the other side, but not the people on the other side from each other. If your system can't record the other side, it says so when you start. Android only allows the microphone, so keep the phone close to whoever is speaking.
+
+There is also a **Notes** tab for catching a quick thought.
+
+## AI, only if you want it
+
+Recognition, clean-up, the dictionary, snippets and meeting transcripts all work without AI, and **AI is off by default**. If you want more polished text, add your own [OpenRouter](https://openrouter.ai) key and choose a model.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/anh/tones.webp" alt="A tone for each app: casual in Slack, polite in Gmail, normal elsewhere">
+<h4>A tone for each app</h4>
+Casual in Slack, polite in Gmail, normal everywhere else.
+</td>
+<td width="50%" valign="top">
+<img src="docs/anh/templates.webp" alt="Rewrite templates on the keys Alt 1 to Alt 4">
+<h4>Rewrite templates</h4>
+On Windows, select text in any app and press <code>Alt 1</code> to polish it, <code>Alt 2</code> to turn it into a prompt, <code>Alt 3</code> to translate it into English, or add your own.
+</td>
+</tr>
+</table>
+
+- **No waiting.** If the AI hasn't answered within 4 seconds, BlitzFlow types the version it cleaned up itself.
+- **No surprise bills.** The AI cost screen shows what you spent today, this month and on each model.
+- **Edit by voice.** Select some text, hold `Ctrl Win Alt` and say what to change.
+
+## On your phone
+
+<img src="docs/anh/phones.webp" alt="BlitzFlow on Android: today's history, the listening screen and statistics" width="100%">
+
+On Android, tap a text box in any app and the BlitzFlow button appears next to your keyboard. Tap it to talk, tap again to finish. You keep the keyboard you already use.
+
+<details>
+<summary><b>Android says the Accessibility setting is restricted?</b></summary>
+<br>
+
+Open Settings, Apps, BlitzFlow, tap the three dots at the top, choose **Allow restricted settings**, then turn Accessibility on again.
+
+</details>
+
+## Shortcuts
+
+| What it does | Windows | macOS | Linux |
+|---|---|---|---|
+| Talk while held, type on release | `Caps Lock` | `Option Space` | `F9` |
+| Talk hands-free, press again to finish | Press `Caps Lock` twice, or `Ctrl Win Space` | Press `Option Space` twice, or `Ctrl Option Space` | Press `F9` twice, or `Ctrl Alt Space` |
+| Type the last text again | `Alt Shift Z` | `Option Shift Z` | `Alt Shift Z` |
+| Tell the AI what to do with the selected text | Hold `Ctrl Win Alt` | Hold `Option Shift Space` | Hold `Alt Shift Space` |
+| Run a rewrite template on the selected text | `Alt 1` to `Alt 9` | | |
+
+On Windows, a single press of `Caps Lock` still switches capitals on and off. While you are holding it, `Space` goes hands-free and `Esc` cancels. The first four shortcuts can be changed in Settings on Windows.
+
+## Privacy
+
+| Your data | Normally | With AI on |
 |---|---|---|
-| Tiếng nói, bản ghi âm | Ở trên máy, tự xóa sau 7 ngày (đổi được) | Vẫn ở trên máy |
-| Chữ đã nhận dạng | Ở trên máy | Gửi tới OpenRouter để viết lại |
-| Khóa OpenRouter | Chưa có | Mã hóa theo tài khoản Windows. Ở hệ khác, nằm trong thư mục riêng của app |
+| Your voice and recordings | Stay on your device, deleted after 7 days (you can change this) | Still stay on your device |
+| The recognized text | Stays on your device until you delete it, or for as long as you choose | Sent to OpenRouter for rewriting |
+| Your OpenRouter key | Not needed | Encrypted with your Windows account. On other systems, an unencrypted file in the app's private folder |
 
-App lên mạng khi tải gói ngôn ngữ, khi xem có bản mới không, và khi bạn dùng AI. Không có tài khoản và không gửi thông tin nào về bạn.
+BlitzFlow goes online to download languages, to check for updates and, if you turn it on, to use AI. There is no account, and it sends no information about you.
 
-## Tự cập nhật
+## Updates
 
-Hai lần mỗi ngày, app đọc trang Release của repo này. File tải về phải khớp mã SHA-256 mà GitHub công bố thì mới được cài.
+Twice a day, BlitzFlow checks this repository's releases. A download is only installed if it matches the SHA-256 checksum published by GitHub.
 
-- **Windows:** tải ngầm, tự cài khi cửa sổ đã đóng và bạn nghỉ tay 3 phút. Tắt ở Cài đặt, Tự cập nhật.
-- **Android:** báo có bản mới, bạn bấm Cập nhật.
-- **macOS, Linux:** báo có bản mới và mở trang tải.
+- **Windows:** downloads in the background and installs once the window is closed and you have been away for 3 minutes. You can turn this off in Settings.
+- **Android:** tells you about the new version, and you tap to update.
+- **macOS and Linux:** tells you about the new version and opens the download page.
 
-## Bên trong
+## Under the hood
 
-Khoảng 5.000 dòng Rust, cộng với giao diện viết bằng HTML, CSS và JavaScript thuần. App dùng [Tauri 2](https://tauri.app) và nhận dạng tiếng nói bằng [TinyASR](https://github.com/dkaraush/tinyasr) của Telegram.
+About 5,000 lines of Rust, plus an interface in plain HTML, CSS and JavaScript. BlitzFlow is built with [Tauri 2](https://tauri.app) and recognizes speech with Telegram's [TinyASR](https://github.com/dkaraush/tinyasr).
 
 ```mermaid
 flowchart LR
-  subgraph may["Máy của bạn"]
-    mic["Micro"] --> asr["<b>TinyASR</b><br/>tiếng nói thành chữ"]
-    asr --> don["<b>Dọn câu</b><br/>từ đệm, tự sửa lời, danh sách"]
-    don --> tu["<b>Từ điển, đoạn tắt</b>"]
-    tu --> dan["<b>Dán</b> vào chỗ con trỏ"]
+  subgraph device["Your device"]
+    mic["Microphone"] --> asr["<b>TinyASR</b><br/>speech to words"]
+    asr --> tidy["<b>Clean-up</b><br/>fillers, corrections, lists"]
+    tidy --> words["<b>Dictionary, snippets</b>"]
+    words --> type["<b>Typed</b> at your cursor"]
   end
-  tu -. "chỉ khi bạn bật" .-> ai["AI qua OpenRouter<br/>chờ tối đa 4 giây"]
-  ai -.-> dan
+  words -. "only if you turn it on" .-> ai["AI through OpenRouter<br/>4 seconds at most"]
+  ai -.-> type
 ```
 
-| Thư mục | Bên trong |
+| Folder | What's inside |
 |---|---|
-| [`crates/core`](crates/core) | Nhận dạng, làm gọn, phím, vị trí nút, AI, lưu trữ. Không phụ thuộc hệ điều hành |
-| [`app`](app) | App Tauri: micro, dán, cửa sổ. Android ở `app/gen/android` |
-| [`ui`](ui) | Giao diện HTML, CSS, JS thuần |
-| [`vendor/tinyasr`](vendor/tinyasr) | Mã nguồn TinyASR (Apache-2.0) |
+| [`crates/core`](crates/core) | Recognition, clean-up, shortcuts, button position, AI and storage. Doesn't depend on the operating system |
+| [`app`](app) | The Tauri app: microphone, typing, windows. Android is in `app/gen/android` |
+| [`ui`](ui) | The interface in plain HTML, CSS and JavaScript |
+| [`vendor/tinyasr`](vendor/tinyasr) | TinyASR source code (Apache-2.0) |
 
 [![Build](https://img.shields.io/github/actions/workflow/status/RealDangTan/Blitz-Flow/build.yml?branch=main&style=flat-square&label=build&labelColor=06302a)](https://github.com/RealDangTan/Blitz-Flow/actions/workflows/build.yml)
 
-Mỗi lần push code, GitHub Actions build cả bốn hệ, rồi mở app thật trên Windows và trên máy ảo Android để thử.
+On every code push, GitHub Actions builds for all four systems, then opens the real app on Windows and on an Android emulator to test it.
 
 <details>
-<summary><b>Tự build</b></summary>
+<summary><b>Build it yourself</b></summary>
 <br>
 
+You need a current stable version of [Rust](https://rustup.rs).
+
 ```sh
-sh models/get.sh                                          # tải model, khoảng 45 MB
+sh models/get.sh                                          # download the models, about 45 MB
 cargo install tauri-cli --locked
 cargo tauri build --config app/tauri.desktop.json         # Windows, macOS, Linux
 cd app && cargo tauri android build --apk --target aarch64
 ```
 
-Test: `cargo test --release -p blitz-core` và `node tests/ui/run.cjs`.
+Tests: `cargo test --release -p blitz-core` and `node tests/ui/run.cjs`.
 
 </details>
 
 <details>
-<summary><b>Ra bản mới</b></summary>
+<summary><b>Release a new version</b></summary>
 <br>
 
-Đổi `version` trong `app/Cargo.toml`, rồi vào Actions, build, Run workflow và điền `release` là `v` cộng số bản đó.
+Change `version` in `app/Cargo.toml`, then go to Actions, build, Run workflow and set `release` to `v` followed by that version number.
 
-Android chỉ cài đè được khi hai bản ký cùng một khóa: thêm `ANDROID_KEYSTORE_BASE64` và `ANDROID_KEYSTORE_PASSWORD` vào Settings, Secrets and variables, Actions.
+Android only installs over an earlier version signed with the same key: add `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` under Settings, Secrets and variables, Actions.
 
 </details>
 
-## Ghi công
+## Credits
 
-Nhận dạng tiếng nói: [TinyASR](https://github.com/dkaraush/tinyasr) của Telegram, giấy phép [Apache-2.0](vendor/tinyasr/LICENSE). Khung app: [Tauri](https://tauri.app). Font Archivo và Reddit Sans theo giấy phép SIL OFL 1.1.
+Speech recognition by Telegram's [TinyASR](https://github.com/dkaraush/tinyasr), [Apache-2.0](vendor/tinyasr/LICENSE). App framework by [Tauri](https://tauri.app). The Archivo and Reddit Sans fonts are under the SIL OFL 1.1.
 
-<sub>Tên người, câu nói và con số trong hình là dữ liệu mẫu.</sub>
+<sub>The names, sentences and numbers in the pictures are sample data. The animation at the top is an illustration.</sub>
