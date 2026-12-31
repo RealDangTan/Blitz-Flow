@@ -42,7 +42,7 @@ object Native {
     val stamp = File(models, "version")
     val now = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime.toString()
     if (!stamp.exists() || stamp.readText() != now) {
-      for (f in listOf("vi.tzf", "en-es-it-pt.tzf", "silero_vad.onnx", "tinylid.bin", "tinypar.tpar")) {
+      for (f in listOf("en-es-it-pt.tzf", "silero_vad.onnx", "tinylid.bin", "tinypar.tpar")) {
         val part = File(models, "$f.part")
         ctx.assets.open(f).use { i -> part.outputStream().use { i.copyTo(it, 1 shl 16) } }
         part.renameTo(File(models, f))

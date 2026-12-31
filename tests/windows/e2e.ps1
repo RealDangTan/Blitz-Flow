@@ -41,7 +41,11 @@ function Until($secs, $f) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.
 $env:BLITZFLOW_DATA = $data; $env:BLITZFLOW_MODELS = $Models; $env:BLITZFLOW_TEST_WAV = "$root/tests/audio/vi.wav"; $env:BLITZFLOW_TEST_PORT = '9222'
 $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr.txt"
 $t = Until 40 { [W]::Of($app.Id) -match '^36\dx64' -or [W]::Of($app.Id) -match '^\d{3}x\d{3} ' }
+# settings from before 0.1.3, when Vietnamese came with the app: it is fetched once more by itself
+$got = Until 90 { Test-Path "$data/models/vi.tzf" }
 Start-Sleep 3; Shot '1-main'
+Check 'Vietnamese is fetched for somebody who had it' ($got -ge 0 -and -not (Test-Path "$Models/vi.tzf")) (Get-Content "$data/settings.json" -Raw)
+Write-Host "     took $([Math]::Round($got)) s"
 Check 'the main window opens' ($t -ge 0) ([W]::Of($app.Id) -join '; ')
 Write-Host "     windows: $([W]::Of($app.Id) -join '; ')"
 

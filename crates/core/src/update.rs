@@ -59,9 +59,9 @@ pub fn fetch(f: &Found, to: &Path, mut tell: impl FnMut(u8)) -> Result<(), Strin
     let part = to.with_extension("part");
     let r = (|| {
         let lost = |_| "Mất mạng khi đang tải. Thử lại.".to_string();
-        let disk = |e: std::io::Error| format!("Không lưu được bản mới ({e}).");
+        let disk = |e: std::io::Error| format!("Không lưu được file ({e}).");
         std::fs::create_dir_all(to.parent().ok_or("")?).map_err(disk)?;
-        let mut res = agent(Duration::from_secs(1800)).get(&f.url).call().map_err(|_| "Không tải được bản mới. Xem lại mạng.")?;
+        let mut res = agent(Duration::from_secs(1800)).get(&f.url).call().map_err(|_| "Không tải được. Xem lại mạng.")?;
         let mut from = res.body_mut().as_reader().take(f.size + 1);
         let (mut out, mut hash, mut got, mut b, mut pc) = (std::fs::File::create(&part).map_err(disk)?, Sha256::new(), 0u64, vec![0u8; 1 << 16], 255);
         loop {

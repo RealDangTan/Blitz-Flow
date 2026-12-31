@@ -6,6 +6,7 @@ mod meet;
 mod mic;
 mod os;
 mod update;
+mod langs;
 
 use tauri::Emitter;
 #[cfg(desktop)]

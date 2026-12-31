@@ -14,11 +14,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/cache@v4
         with: { path: 'models/*.*', key: "models-${{ hashFiles('models/get.sh') }}", enableCrossOsArchive: true }
-      - run: sh models/get.sh
+      - run: sh models/get.sh vi
       - run: cargo test --release -p blitz-core
       - name: A real recording comes out right
         run: |
-          cargo run -q --release -p blitz-core --example bench models auto tests/audio/vi.wav | tee out.txt
+          cargo run -q --release -p blitz-core --example bench models packs auto:en,vi tests/audio/vi.wav | tee out.txt
           grep -qi "$(cat tests/audio/vi.txt)" out.txt
 
   ui:
@@ -106,6 +106,11 @@ jobs:
           find app/gen/android/app/build/outputs -name '*.apk'
           mkdir -p out && cp app/gen/android/app/build/outputs/apk/arm64/release/*.apk out/BlitzFlow-android-arm64.apk
           cp app/gen/android/app/build/outputs/apk/x86_64/release/*.apk test.apk
+      - name: Android has to see the version go up
+        run: |
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1); IFS=. read -r a b c <<< "$V"
+          got=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging out/BlitzFlow-android-arm64.apk | head -1); echo "$got"
+          echo "$got" | grep -q "versionCode='$((a * 1000000 + b * 1000 + c))' versionName='$V'"
       - name: A release must carry the project's own signature
         if: inputs.release != ''
         run: |
@@ -120,7 +125,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, cores: 4, ram-size: 4096M, disable-animations: true, script: bash tests/android/e2e.sh test.apk android-test }
+        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, cores: 4, ram-size: 4096M, disable-animations: true, script: bash tests/android/e2e.sh test.apk android-test out/BlitzFlow-android-arm64.apk }
       - name: The app failed
         if: steps.emu.outcome == 'failure' && hashFiles('android-test/lost') == ''
         run: exit 1
@@ -128,7 +133,7 @@ jobs:
         if: steps.emu.outcome == 'failure'
         timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, cores: 4, ram-size: 4096M, disable-animations: true, script: bash tests/android/e2e.sh test.apk android-test }
+        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, cores: 4, ram-size: 4096M, disable-animations: true, script: bash tests/android/e2e.sh test.apk android-test out/BlitzFlow-android-arm64.apk }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-test, path: android-test }

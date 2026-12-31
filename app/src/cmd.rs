@@ -51,8 +51,8 @@ fn set(app: AppHandle, patch: Value) -> R<Settings> {
         s.purge(now).map_err(say)?;
     }
     drop(s);
-    if old.lang != n.lang && n.lang == blitz_core::asr::Lang::Vi {
-        c.engine.unload_en();
+    if old.lang != n.lang && n.lang != blitz_core::asr::AUTO {
+        c.engine.keep_only(std::slice::from_ref(&n.lang));
     }
     #[cfg(windows)]
     os::rebind(n.binds.clone(), n.templates.len().min(9) as u8);
@@ -267,6 +267,18 @@ mod desk {
     }
 }
 
+/// "state", "add" or "drop" a language.
+#[tauri::command]
+fn langs(what: &str, code: &str) -> R<Value> {
+    let c = core()?;
+    match what {
+        "add" => crate::langs::add(&c, code)?,
+        "drop" => crate::langs::drop(&c, code)?,
+        _ => {}
+    }
+    Ok(crate::langs::state(&c))
+}
+
 /// "state", "check" or "go".
 #[tauri::command]
 fn update(what: String) -> R<Value> {
@@ -287,5 +299,5 @@ fn update(what: String) -> R<Value> {
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_try, stats, meetings, meet, update, desk::window, desk::dock]
+    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_try, stats, meetings, meet, update, langs, desk::window, desk::dock]
 }

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Uses the real app on an emulator: open a search box, tap the button beside the keyboard, "speak", read what the box holds.
 set -u
-APK=$1; OUT=$2; mkdir -p "$OUT"; rm -f "$OUT/lost"; bad=0; P=vn.blitz.flow
+APK=$1; OUT=$2; PHONE=$3; mkdir -p "$OUT"; rm -f "$OUT/lost"; bad=0; P=vn.blitz.flow
 # an emulator that stops answering must fail the test, not hang it
 adb() { timeout 60 adb "$@"; }
 # the emulator program itself sometimes exits; that says nothing about the app, so it is told apart from a failure
@@ -19,9 +19,15 @@ said() { for _ in $(seq 40); do [ "$(adb shell "cat /data/data/$P/files/history.
 search() { for _ in 1 2 3 4 5 6; do adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null 2>&1; sleep 6; adb shell dumpsys input_method | grep -q mInputShown=true && return; adb shell input keyevent HOME; sleep 2; done; }
 
 adb root >/dev/null; sleep 3; adb wait-for-device
+# the file for real phones: this Android also accepts their kind of processor
+echo "     $(adb shell getprop ro.product.cpu.abilist)"; R=$(timeout 180 adb install "$PHONE" 2>&1); echo "$R" | grep -q Success; check "the phone's file installs" $? "$R"
+timeout 60 adb uninstall $P >/dev/null
 timeout 180 adb install -r "$APK" >/dev/null; check "installs" $?
 adb shell pm grant $P android.permission.RECORD_AUDIO
+# settings from before 0.1.3, when Vietnamese came with the app: it is fetched once more by itself
+adb shell "mkdir -p /data/data/$P/files; echo '{\"welcomed\":true,\"auto_update\":true}' > /data/data/$P/files/settings.json; chown -R \$(stat -c %u:%g /data/data/$P) /data/data/$P/files; restorecon -R /data/data/$P"
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 12; shot 1-app
+for _ in $(seq 60); do adb shell ls /data/data/$P/files/models/vi.tzf >/dev/null 2>&1 && break; sleep 2; done; adb shell ls /data/data/$P/files/models/vi.tzf >/dev/null 2>&1; check "Vietnamese is fetched" $? "$(adb shell "ls -la /data/data/$P/files/models; cat /data/data/$P/files/settings.json")"
 adb shell pidof $P >/dev/null; check "the app runs" $? "$(adb logcat -d -t 80 '*:E')"
 adb push tests/audio/vi.wav /data/data/$P/files/test.wav >/dev/null; adb shell "chown \$(stat -c %u:%g /data/data/$P/files) /data/data/$P/files/test.wav; restorecon /data/data/$P/files/test.wav"
 adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1; sleep 3

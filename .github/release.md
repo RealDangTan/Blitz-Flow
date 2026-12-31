@@ -1,6 +1,6 @@
-Bản thử. Nói thay gõ, tiếng Việt và tiếng Anh, nhận dạng ngay trên máy.
+Bản thử. Nói thay gõ, nhận dạng ngay trên máy. Bộ cài kèm tiếng Anh; tiếng Việt và 65 thứ tiếng khác tải thêm trong app.
 
-**Mới:** bản Android có chữ ký cố định, nên từ bản này app cập nhật đè được.
+**Mới:** bộ cài nhẹ còn khoảng một nửa, thêm màn Ngôn ngữ. Ai đang dùng tiếng Việt thì app tự giữ lại hoặc tải lại.
 
 | Máy | Tải file | Lần mở đầu |
 |---|---|---|

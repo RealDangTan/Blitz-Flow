@@ -6,5 +6,6 @@ pub mod llm;
 pub mod meeting;
 pub mod store;
 pub mod text;
+pub mod packs;
 pub mod update;
 pub mod wav;

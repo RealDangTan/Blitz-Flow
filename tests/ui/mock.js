@@ -5,7 +5,7 @@
   const texts = [['Slack', 'Mai mình họp lúc 3 giờ nhé, nhớ mang file báo cáo để cả nhóm xem trước khi chốt.'], ['Visual Studio Code', 'Sửa hàm đọc audio để không mất chữ cuối câu, rồi chạy lại test trên Windows.'], ['', 'Danh sách mua đồ:\n1. sữa\n2. trứng\n3. bánh mì', { loose: true }], ['Gmail', '', { failed: true }], ['Gmail', 'Em gửi anh bản cuối, anh xem giúp em phần giá ở trang ba với nhé.', { ai: true }], ['Zalo', 'Tối nay ăn gì', {}]];
   const params = new URLSearchParams(location.search);
   let hist = params.has('empty') ? [] : Array.from({ length: 90 }, (_, n) => { const [app, text, x] = texts[n % 6]; return { id: now - n * (n < 6 ? 9 : 200) * min, app, text, secs: 6.4, ai: false, loose: false, failed: false, audio: true, ...x }; });
-  const settings = { lang: 'auto', mic: '', binds: { hold: ['CapsLock'], hands_free: ['Ctrl', 'Win', 'Space'], command: ['Ctrl', 'Win', 'Alt'], paste_last: ['Alt', 'Shift', 'Z'] }, dock: { screen: '', edge: 'bottom', at: .5 }, show_dock: true, rules: { fix_self: true, fillers: true, lists: true }, level: 1, ai: false, model: '', think_off: false, tones: { Slack: 'casual' }, templates: [{ name: 'Trau chuốt', what: 'Sửa câu cho gọn và đúng, giữ nguyên ý.' }, { name: 'Thành prompt', what: 'Biến ý nói lộn xộn thành yêu cầu rõ ràng cho AI.' }], autostart: false, auto_update: true, audio_days: 7, text_days: 0, welcomed: !params.has('first') };
+  const settings = { lang: 'auto', langs: params.has('first') ? ['en'] : ['vi', 'en'], mic: '', binds: { hold: ['CapsLock'], hands_free: ['Ctrl', 'Win', 'Space'], command: ['Ctrl', 'Win', 'Alt'], paste_last: ['Alt', 'Shift', 'Z'] }, dock: { screen: '', edge: 'bottom', at: .5 }, show_dock: true, rules: { fix_self: true, fillers: true, lists: true }, level: 1, ai: false, model: '', think_off: false, tones: { Slack: 'casual' }, templates: [{ name: 'Trau chuốt', what: 'Sửa câu cho gọn và đúng, giữ nguyên ý.' }, { name: 'Thành prompt', what: 'Biến ý nói lộn xộn thành yêu cầu rõ ràng cho AI.' }], autostart: false, auto_update: true, audio_days: 7, text_days: 0, welcomed: !params.has('first') };
   const data = { dict: [{ from: 'đíp loi', to: 'deploy' }, { from: 'ghít hắp', to: 'GitHub' }, { from: '', to: 'Nguyễn Hoàng Phương Uyên' }], snips: [{ from: 'địa chỉ nhà', to: 'Số 12 ngõ 34 phố Ví Dụ, phường Mẫu, Hà Nội' }], notes: [{ id: now - 40 * min, text: 'Hỏi lại báo giá in áo cho cả đội, chốt trước thứ sáu.' }] };
   const wave = k => Array.from({ length: 36 }, (_, i) => Math.max(0, Math.sin(i * .52 + k)) * 40);
   const meetings = [{ id: now - 90 * min, title: 'Cuộc họp sáng', secs: 2700, lines: [{ me: false, at: 12, text: 'Mình lo nhất là phần đồng bộ, làm kỹ thì không kịp tháng Một.' }, { me: true, at: 31, text: 'Vậy bỏ đồng bộ khỏi bản đầu, chỉ lưu trong máy thôi.' }], me: wave(.4), them: wave(3.5), summary: 'Ra bản thử ngày 15/1, bỏ đồng bộ để kịp hạn.', todos: [{ text: 'Gửi bản thiết kế cho cả nhóm', who: 'Bạn', done: true }, { text: 'Lập danh sách người dùng thử', who: 'Bên kia', done: false }], busy: false, error: '' }];
@@ -14,7 +14,7 @@
   const models = [model('a/flash', 'Flash Lite', .06, 32, 90), model('b/nano', 'Nano', .02, 14, 60), model('c/big', 'Model Rất Dài Tên Để Thử Cắt Chữ Thinking', 1.4, 58, 40, true)];
   const emit = (n, v) => (L[n] ?? []).forEach(f => f({ payload: v }));
   const f = {
-    boot: () => ({ settings: structuredClone(settings), key, ...structuredClone(data), today: 1240, os: params.get('os') ?? 'windows', version: '0.1.1', missing: [], perms: { mic: false, access: false } }),
+    boot: () => ({ settings: structuredClone(settings), key, ...structuredClone(data), today: 1240, os: params.get('os') ?? 'windows', version: '0.1.3', missing: [], perms: { mic: false, access: false } }),
     set: ({ patch }) => structuredClone(Object.assign(settings, patch)),
     put: ({ what, list }) => { data[what] = list; },
     history: ({ q, skip, n }) => ({ items: hist.filter(i => (i.text + i.app).toLowerCase().includes(q.toLowerCase())).slice(skip, skip + n), today: hist.length ? 1240 : 0 }),
@@ -25,6 +25,15 @@
       if (what === 'start' || what === 'free') { emit('state', { phase: 'listening', free: what === 'free', app: 'BlitzFlow' }); emit('live', w('hôm nay trời đẹp quá mình đi cà phê nhé')); }
       if (what === 'cancel') emit('state', { phase: 'idle' });
       if (what === 'stop') { emit('state', { phase: 'writing' }); const text = 'Hôm nay trời đẹp, mình đi cà phê nhé.'; hist.unshift({ id: Date.now(), app: 'BlitzFlow', text, secs: 3, audio: true }); setTimeout(() => { emit('insert', text); emit('state', { phase: 'done', text, words: 9, own: true }); }, 50); }
+    },
+    langs: ({ what, code }) => {
+      const st = (x = {}) => ({ all: 'en es it pt vi ru uk zh ja ko ku-Kurmanji'.split(' ').map(c => ({ code: c, size: 'en es it pt'.includes(c) || settings.langs.includes(c) ? 0 : 36794068, on: settings.langs.includes(c) })), loading: '', pct: 0, error: '', ...x });
+      if (what === 'drop') { settings.langs = settings.langs.filter(c => c !== code); emit('settings', structuredClone(settings)); }
+      if (what === 'add') {
+        const done = () => { settings.langs.push(code); emit('settings', structuredClone(settings)); };
+        if ('en es it pt'.includes(code)) done(); else { setTimeout(() => emit('langs', st({ loading: code, pct: 42 })), 30); setTimeout(() => { if (code === 'ko') return emit('langs', st({ error: 'Không tải được. Xem lại mạng.' })); done(); emit('langs', st()); }, 700); return st({ loading: code }); }
+      }
+      return st();
     },
     update: ({ what }) => { const v = { phase: 'idle', pct: 0, text: '', version: null, installs: (params.get('os') ?? 'windows') === 'windows', checked: 0 }; if (what === 'check') setTimeout(() => emit('update', { ...v, phase: 'found', version: '0.2.0' })); if (what === 'go') setTimeout(() => emit('update', { ...v, phase: 'loading', pct: 42, version: '0.2.0' })); return v; },
     watch() {}, mics: () => ['Micro laptop', 'Tai nghe'], ask_keys: () => ['F9'], ai_key: ({ key: k }) => (key = !!k), ai_models: () => models, ai_try: () => 'Mai mình họp lúc 3 giờ nhé, nhớ mang file báo cáo.',

@@ -8,6 +8,7 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
   let n = 0;
   const open = async (file = 'index.html', size = { width: 360, height: 640 }) => {
     const p = await b.newPage({ viewport: size });
+    p.setDefaultTimeout(6000);
     p.on('pageerror', e => errors.push(String(e)));
     p.on('console', m => m.type() === 'error' && !m.text().includes('404') && errors.push(m.text()));
     await p.addInitScript({ path: path.join(__dirname, 'mock.js') });
@@ -104,6 +105,18 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     await p.getByRole('button', { name: 'Thêm mẫu' }).click(); await p.waitForTimeout(80); await p.shot('template-new'); await p.close();
   });
   await test('stats', async () => { const p = await open(); await p.getByRole('button', { name: 'Thống kê' }).click(); await p.getByText('từ bạn đã nói').waitFor(); await p.shot('stats'); await p.locator('.dk').nth(4).click(); await p.close(); });
+  await test('languages: add, fail, remove, find', async () => {
+    const p = await open(); await p.getByRole('button', { name: 'Cài đặt' }).click(); await p.getByRole('button', { name: /^Ngôn ngữ/ }).click(); await p.locator('#find').waitFor(); await p.shot('langs');
+    await p.getByRole('button', { name: 'Tải Tiếng Nga' }).click(); await p.getByText('42%').waitFor(); await p.shot('langs-loading');
+    await p.getByRole('button', { name: 'Bỏ Tiếng Nga' }).waitFor(); await p.shot('langs-three');
+    await p.getByRole('button', { name: 'Tải Tiếng Hàn' }).click(); await p.getByText('Không tải được').waitFor(); await p.shot('langs-error');
+    await p.getByRole('button', { name: 'Bỏ Tiếng Anh' }).click(); await p.shot('langs-sure'); await p.locator('[data-code=en] button').click(); await p.getByRole('button', { name: 'Thêm Tiếng Anh' }).waitFor();
+    assert.deepEqual((await p.calls('langs')).filter(c => c.what !== 'state').map(c => [c.what, c.code].join(' ')), ['add ru', 'add ko', 'drop en']);
+    await p.locator('#find').fill('nhat'); assert.equal(await p.locator('#find~ul .row').count(), 1); await p.locator('#find').fill('qqq'); await p.getByText('Không có ngôn ngữ này').waitFor();
+    await p.getByRole('button', { name: /Quay lại/ }).click(); await p.getByRole('button', { name: /Quay lại/ }).click();
+    await p.locator('.pick select').selectOption('ru'); await p.waitForTimeout(80); assert.equal((await p.calls('set')).at(-1).patch.lang, 'ru');
+    await p.locator('.pick select').selectOption('more'); await p.locator('#find').waitFor(); await p.close();
+  });
   await test('settings: updates', async () => {
     const p = await open(); await p.getByRole('button', { name: 'Cài đặt' }).click(); await p.getByText('Tự cập nhật').click();
     assert.deepEqual((await p.calls('set')).at(-1), { patch: { auto_update: false } });
@@ -119,12 +132,12 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     await p.locator('.grow').evaluate(e => { e.scrollTop = 1e6; }); await p.shot('settings-end'); await p.close();
   });
   await test('first run', async () => {
-    const p = await open('index.html?first'); await p.shot('welcome'); const k = await p.locator('#talk button').boundingBox();
+    const p = await open('index.html?first'); await p.shot('welcome-lang'); await p.getByRole('button', { name: 'Tiếng Việt, tải 37 MB' }).click(); await p.getByText('42%').waitFor(); await p.shot('welcome-loading'); await p.getByText('Hôm nay trời đẹp').waitFor(); await p.shot('welcome'); const k = await p.locator('#talk button').boundingBox();
     await p.mouse.move(180, k.y + 90); await p.mouse.down(); await p.waitForTimeout(300); await p.shot('welcome-on'); await p.mouse.up(); await p.getByText('Bắt đầu dùng').waitFor(); await p.shot('welcome-done');
     await p.getByText('Bắt đầu dùng').click(); await p.locator('.nav').waitFor(); assert.deepEqual((await p.calls('set'))[0].patch, { welcomed: true }); await p.close();
   });
   await test('phone', async () => {
-    const p = await open('index.html?first&os=android', { width: 412, height: 860 }); await p.shot('phone-perms'); await p.evaluate(() => window.__emit('perms', { mic: true, access: true })); await p.waitForTimeout(100); await p.shot('phone-welcome'); await p.getByText('Bỏ qua').click(); await p.locator('.nav').waitFor(); await p.shot('phone-home'); await p.close();
+    const p = await open('index.html?first&os=android', { width: 412, height: 860 }); await p.getByRole('button', { name: 'Tiếng Anh, có sẵn' }).click(); await p.waitForTimeout(100); await p.shot('phone-perms'); await p.evaluate(() => window.__emit('perms', { mic: true, access: true })); await p.waitForTimeout(100); await p.shot('phone-welcome'); await p.getByText('Bỏ qua').click(); await p.locator('.nav').waitFor(); await p.shot('phone-home'); await p.close();
   });
   await test('dock: every state, size follows', async () => {
     const p = await open('dock.html', { width: 400, height: 260 }); await p.evaluate(() => { document.documentElement.style.background = '#8896a8'; window.__emit('dock', { out: true, edge: 'bottom' }); }); await p.waitForTimeout(250);

@@ -145,3 +145,10 @@ select option{color:#0B2E27;background:#F9FCF4}
 #up progress{appearance:none;flex:none;width:92px;height:12px;border:0;border-radius:6px;overflow:hidden;background:#07332A}
 #up progress::-webkit-progress-bar{background:#07332A}
 #up progress::-webkit-progress-value{background:#9AD9C2;border-radius:6px}
+
+/* languages */
+.row.go{width:100%;border:0;border-bottom:1px solid var(--ln);background:none;padding:0;font:inherit;color:var(--fg);text-align:left;cursor:pointer;gap:8px}
+#find~ul progress,progress.wide{appearance:none;flex:none;width:92px;height:12px;border:0;border-radius:6px;overflow:hidden;background:#07332A}
+progress.wide{width:100%;margin-bottom:20px}
+#find~ul progress::-webkit-progress-bar,progress.wide::-webkit-progress-bar{background:#07332A}
+#find~ul progress::-webkit-progress-value,progress.wide::-webkit-progress-value{background:#9AD9C2;border-radius:6px}

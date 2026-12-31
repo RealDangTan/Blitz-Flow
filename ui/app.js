@@ -65,6 +65,17 @@ const choose = (label, list, cur, f, plain) => {
   const s = h('select', { class: 'k s sc', 'aria-label': label, onchange: e => f(e.target.value) }, list.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
   return plain ? s : h('label', { class: 'row' }, h('span', { class: 't' }, label), s);
 };
+// ---- languages ----
+
+const NAMES = { vi: 'Việt', en: 'Anh', es: 'Tây Ban Nha', it: 'Ý', pt: 'Bồ Đào Nha', zh: 'Trung', yue: 'Quảng Đông', ja: 'Nhật', ko: 'Hàn', th: 'Thái', lo: 'Lào', km: 'Khmer', my: 'Miến Điện', id: 'Indonesia', ms: 'Mã Lai', fr: 'Pháp', de: 'Đức', ru: 'Nga', uk: 'Ukraina', be: 'Belarus', nl: 'Hà Lan', sv: 'Thụy Điển', no: 'Na Uy', da: 'Đan Mạch', is: 'Iceland', af: 'Afrikaans', pl: 'Ba Lan', cs: 'Séc', sk: 'Slovakia', hu: 'Hungary', fi: 'Phần Lan', et: 'Estonia', lt: 'Litva', lv: 'Latvia', ro: 'Romania', sq: 'Albania', bg: 'Bulgaria', sr: 'Serbia', hr: 'Croatia', bs: 'Bosnia', sl: 'Slovenia', mk: 'Macedonia', el: 'Hy Lạp', tr: 'Thổ Nhĩ Kỳ', az: 'Azerbaijan', ar: 'Ả Rập', he: 'Do Thái', fa: 'Ba Tư', 'ku-Kurmanji': 'Kurd (Kurmanji)', 'ku-Sorani': 'Kurd (Sorani)', hi: 'Hindi', mr: 'Marathi', ur: 'Urdu', bn: 'Bengal', gu: 'Gujarat', pa: 'Punjab', si: 'Sinhala', or: 'Odia', as: 'Assam', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', ml: 'Malayalam', ka: 'Gruzia', hy: 'Armenia', kk: 'Kazakh', ky: 'Kyrgyz', uz: 'Uzbek', tg: 'Tajik', tk: 'Turkmen', tt: 'Tatar', ba: 'Bashkir', mn: 'Mông Cổ', am: 'Amhara' };
+const tongue = c => 'Tiếng ' + (NAMES[c] ?? c);
+/** "auto" and what it covers. */
+const listen = () => S.langs.length > 1 ? { auto: S.langs.length === 2 ? S.langs.map(c => NAMES[c]).join(', ') : `${S.langs.length} thứ tiếng`, ...Object.fromEntries(S.langs.map(c => [c, tongue(c)])) } : { auto: tongue(S.langs[0]) };
+let tongues = { all: [], loading: '', pct: 0, error: '' };
+on('settings', v => { S = v; });
+on('langs', v => { const ended = tongues.loading && !v.loading; tongues = v; page.langs?.(ended); if (ended && v.error) toast(v.error); });
+const add = async code => { try { tongues = await call('langs', { what: 'add', code }); page.langs?.(); } catch (e) { fail(e); } };
+
 // ---- new versions ----
 
 let up = { phase: 'idle' };
@@ -173,7 +184,7 @@ const pages = {
       items.length ? h('ul', { class: 'grow fade', style: 'padding-bottom:14px' }, items.map(entry))
         : h('div', { class: 'grow' }, h('div', { class: 'empty' }, h('p', { class: 'h' }, 'Chưa có câu nào'), h('p', { class: 'sub', style: 'font-size:16px;line-height:22px' }, mobile() ? 'Chạm vào ô gõ chữ ở app bất kỳ, nút BlitzFlow sẽ hiện ra. Chạm nút để nói.' : `Đặt con trỏ vào ô cần gõ, giữ ${combo('hold')} rồi nói.`)))),
       h('div', { style: 'flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 20px' },
-        pick('globe', { auto: 'Việt, Anh', vi: 'Tiếng Việt', en: 'Tiếng Anh' }, S.lang, v => set({ lang: v }).then(again), 'Ngôn ngữ'),
+        pick('globe', { ...listen(), more: 'Thêm ngôn ngữ…' }, S.lang, v => v === 'more' ? go('langs', { from: 'home' }) : set({ lang: v }).then(again), 'Ngôn ngữ'),
         S.ai ? h('button', { class: 'link', onclick: () => go('write', { tab: 'ai' }) }, icon('write', 17), 'AI đang bật') : h('span', { class: 'sub' }, 'Chạy trên máy')),
       flood(), talkKey(), nav()];
   },
@@ -392,7 +403,7 @@ const pages = {
     return [bar(() => go('home'), 'Cài đặt'), h('div', { class: 'pg grow', style: 'display:block;padding-bottom:20px' },
       fresh() && upRow(), mobile() ? perms() : [board, hint, rows],
       !mobile() && choose('Micro', [['', 'Theo máy'], ...mics.map(m => [m, m])], S.mic, v => set({ mic: v })),
-      choose('Ngôn ngữ', [['auto', 'Tự nhận Việt, Anh'], ['vi', 'Tiếng Việt'], ['en', 'Tiếng Anh']], S.lang, v => set({ lang: v })),
+      h('button', { class: 'row go', onclick: () => go('langs') }, h('span', { class: 't' }, 'Ngôn ngữ'), h('span', { class: 'sub one', style: 'max-width:180px' }, S.langs.map(c => NAMES[c]).join(', ')), icon('next', 18)),
       !mobile() && toggle('Nút ở cạnh màn hình', S.show_dock, v => set({ show_dock: v }), 'Đưa chuột sát cạnh để nút trượt ra. Kéo nút để đổi cạnh.'),
       toggle('Tự cập nhật', S.auto_update, v => set({ auto_update: v }), B.os === 'windows' ? 'Tải ngầm và cài khi bạn không dùng máy.' : 'Tự xem có bản mới và báo ở đây.'),
       !mobile() && toggle('Mở cùng máy', S.autostart, async (v, e) => { if (!await set({ autostart: v })) e.checked = !v; }),
@@ -400,11 +411,46 @@ const pages = {
       !fresh() && upRow(), h('p', { class: 'sub', style: 'border-top:1px solid var(--ln);padding-top:12px' }, `Tiếng nói được nhận dạng ngay trên máy, không gửi đi đâu.`))];
   },
 
+  async langs() {
+    tongues = await call('langs', { what: 'state', code: '' });
+    const mb = n => `${Math.round(n / 1e6)} MB`, list = h('ul', { class: 'grow', style: 'padding-bottom:20px' });
+    const row = l => h('li', { class: 'row', style: 'min-height:54px', 'data-code': l.code }, h('span', { class: 't' }, tongue(l.code)),
+      tongues.loading === l.code ? [h('span', { class: 'sub' }, `${tongues.pct}%`), h('progress', { max: 100, value: tongues.pct, 'aria-label': 'Đang tải ' + tongue(l.code) })]
+        : l.on ? tongues.all.filter(x => x.on).length > 1 && sure(h('button', { class: 'k s g', style: 'height:36px;margin-bottom:4px;padding:0 12px;flex:none', 'aria-label': 'Bỏ ' + tongue(l.code) }, icon('trash')), async () => { try { tongues = await call('langs', { what: 'drop', code: l.code }); show(); } catch (e) { fail(e); } })
+          : [h('span', { class: 'sub' }, l.size ? mb(l.size) : 'Có sẵn'), h('button', { class: 'k s g', style: 'height:36px;margin-bottom:4px;padding:0 14px;flex:none', disabled: !!tongues.loading, 'aria-label': (l.size ? 'Tải ' : 'Thêm ') + tongue(l.code), onclick: () => add(l.code) }, l.size ? 'Tải' : 'Thêm')]);
+    const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+    const show = () => {
+      const top = list.scrollTop, q = plain(page.q ?? ''), hit = tongues.all.filter(l => plain(tongue(l.code)).includes(q)), order = Object.keys(NAMES);
+      const on = hit.filter(l => l.on), off = hit.filter(l => !l.on).sort((a, b) => (b.code === 'vi') - (a.code === 'vi') || order.indexOf(a.code) - order.indexOf(b.code));
+      const head = t => h('li', {}, h('h2', { class: 'h2', style: 'margin:14px 0 4px;font-size:17px' }, t));
+      list.replaceChildren(...[on.length && head('Đang dùng'), ...on.map(row), on.length > 1 && !q && h('li', { class: 'sub', style: 'padding:10px 0 0' }, 'Khi bạn nói, app tự nhận ra là tiếng nào trong số này. Càng ít thứ tiếng thì nhận càng đúng.'),
+        off.length && head('Thêm ngôn ngữ'), ...off.map(row), !hit.length && h('li', { class: 'sub', style: 'padding-top:16px;font-size:16px' }, 'Không có ngôn ngữ này.')].filter(Boolean));
+      list.scrollTop = top;
+    };
+    page.langs = show; show();
+    return [bar(() => go(page.from ?? 'settings', page.from === 'welcome' && S.langs.length > 1 ? { told: true } : {}), 'Ngôn ngữ'), h('div', { class: 'pg' },
+      h('input', { class: 'in', type: 'search', id: 'find', style: 'height:46px;flex:none;margin-top:4px', placeholder: 'Tìm ngôn ngữ', 'aria-label': 'Tìm ngôn ngữ', value: page.q ?? '', oninput: e => { page.q = e.target.value; show(); } }), list)];
+  },
+
   async welcome() {
+    if (!page.told) {
+      tongues = await call('langs', { what: 'state', code: '' });
+      const vi = tongues.all.find(l => l.code === 'vi'), next = () => go('welcome', { told: true }), box = h('div', { style: 'margin-top:auto;display:flex;flex-direction:column;gap:12px' });
+      const show = ended => {
+        if (ended && !tongues.error) return next();
+        const busy = tongues.loading;
+        box.replaceChildren(...busy ? [h('p', { role: 'status', style: 'font-size:18px;font-weight:600' }, `Đang tải ${tongue(busy).toLowerCase()}, ${tongues.pct}%`), h('progress', { class: 'wide', max: 100, value: tongues.pct, 'aria-label': 'Đang tải' })] : [
+          h('button', { class: 'k', style: 'height:62px', onclick: () => S.langs.includes('vi') ? next() : add('vi') }, vi?.size ? `Tiếng Việt, tải ${Math.round(vi.size / 1e6)} MB` : 'Tiếng Việt'),
+          h('button', { class: 'k g', style: 'height:62px', onclick: next }, 'Tiếng Anh, có sẵn'),
+          h('button', { class: 'link', style: 'align-self:center;height:44px', onclick: () => go('langs', { from: 'welcome' }) }, 'Ngôn ngữ khác')]);
+      };
+      page.langs = show; show();
+      return [bar(), h('div', { class: 'pg', style: 'padding-bottom:24px' }, h('h1', { class: 'd', style: 'font-size:41px;line-height:44px;font-weight:850;font-stretch:110%;letter-spacing:-.035em;margin-top:12px;white-space:pre-line' }, 'Bạn nói\ntiếng gì?'), h('p', { class: 'sel', style: 'margin-top:14px;font-size:18px;line-height:25px;text-wrap:balance' }, 'Tải một lần, sau đó nhận dạng ngay trên máy. Thêm tiếng khác trong Cài đặt.'), box)];
+    }
     const ok = page.ok, done = async () => { await set({ welcomed: true }); go('home'); };
     const need = mobile() && !(B.perms?.mic && B.perms?.access);
     return [bar(), need ? h('div', { class: 'pg', style: 'padding-bottom:20px' }, h('h1', { class: 'd', style: 'font-size:36px;line-height:40px;font-weight:850;font-stretch:108%;letter-spacing:-.03em;margin-top:12px' }, 'Hai quyền là dùng được'), h('div', { style: 'margin-top:18px' }, perms()), h('span', { style: 'flex:1' }), h('button', { class: 'link', onclick: done }, 'Để sau')) : [
-      h('div', { id: 'say', style: 'padding:12px 20px 0;position:relative;z-index:6' }, h('h1', { class: 'd', id: 'head', style: 'font-size:41px;line-height:44px;font-weight:850;font-stretch:110%;letter-spacing:-.035em;white-space:pre-line' }, ok ? 'Nghe rõ\ntừng chữ' : 'Giữ phím này,\nđọc thử'), h('p', { class: 'sel', style: 'margin-top:14px;font-size:20px;line-height:27px;font-weight:500;text-wrap:balance' }, ok || '“Hôm nay trời đẹp, mình đi cà phê nhé.”'),
+      h('div', { id: 'say', style: 'padding:12px 20px 0;position:relative;z-index:6' }, h('h1', { class: 'd', id: 'head', style: 'font-size:41px;line-height:44px;font-weight:850;font-stretch:110%;letter-spacing:-.035em;white-space:pre-line' }, ok ? 'Nghe rõ\ntừng chữ' : 'Giữ phím này,\nđọc thử'), h('p', { class: 'sel', style: 'margin-top:14px;font-size:20px;line-height:27px;font-weight:500;text-wrap:balance' }, ok || (S.langs.includes('vi') ? '“Hôm nay trời đẹp, mình đi cà phê nhé.”' : S.langs.length === 1 && S.langs[0] === 'en' ? '“It’s a lovely day, let’s get some coffee.”' : 'Nói một câu bất kỳ.')),
         !ok && h('button', { class: 'link', id: 'skip', onclick: done }, 'Bỏ qua')),
       h('div', { class: 'flood lit', style: 'clip-path:none;opacity:0;transition:opacity 200ms;pointer-events:none', id: 'glow' }),
       h('div', { class: 'hole', id: 'talk', style: 'position:absolute;left:-46px;right:-46px;top:max(304px,46%);height:max(430px,60%);border-radius:64px;padding:10px 13px 20px;z-index:6' }, h('button', { class: 'big xl', ...(ok ? { onclick: done } : holdProps()) },

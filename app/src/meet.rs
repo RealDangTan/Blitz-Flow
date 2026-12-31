@@ -97,13 +97,13 @@ impl Core {
 
     /// Turns the two recordings into a conversation. Also used to try again.
     pub fn meet_write(&self, id: u64) {
-        let (want, hot, secs) = { let s = self.store(); (s.settings.lang, s.hot(), s.data.meetings.iter().find(|m| m.id == id).map_or(0.0, |m| m.secs)) };
+        let (want, langs, hot, secs) = { let s = self.store(); (s.settings.lang.clone(), s.settings.langs.clone(), s.hot(), s.data.meetings.iter().find(|m| m.id == id).map_or(0.0, |m| m.secs)) };
         let mut err = None;
         let [me, them] = files(self, id).map(|p| {
             if !p.exists() {
                 return vec![];
             }
-            let r = wav::read(&p).map_err(|e| e.to_string()).and_then(|x| self.engine.transcribe(&x, want, &hot));
+            let r = wav::read(&p).map_err(|e| e.to_string()).and_then(|x| self.engine.transcribe(&x, &want, &langs, &hot));
             r.map(|t| t.words).unwrap_or_else(|e| { err = Some(e); vec![] })
         });
         self.meet_edit(id, |m| {

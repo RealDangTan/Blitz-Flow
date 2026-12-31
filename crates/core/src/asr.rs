@@ -1,5 +1,7 @@
-//! Speech to words with TinyASR: picks Vietnamese or English, decodes while you speak, and checks for dropped speech.
+//! Speech to words with TinyASR: works out the language, decodes while you speak, and checks for dropped speech.
+use crate::packs::{self, PACKS, Pack};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tinyasr::{Event, Models, Options, Session, Transcription};
@@ -8,14 +10,8 @@ const SR: usize = 16_000;
 /// Silence added after the audio. Without it the model can drop the last word (tinyasr issue 107).
 const TAIL: usize = SR * 9 / 10;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum Lang {
-    #[default]
-    Auto,
-    Vi,
-    En,
-}
+/// Listen for whichever of the user's languages it is.
+pub const AUTO: &str = "auto";
 
 /// One word with its loudness (0 quiet, 1 loud, relative to the rest of the utterance).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -39,68 +35,98 @@ impl Transcript {
     }
 }
 
-/// Loads each model the first time it is needed, so a Vietnamese-only user never pays for English.
+/// Loads each model the first time it is needed, so nobody pays for a language they do not speak.
 pub struct Engine {
-    dir: PathBuf,
+    /// What came with the app.
+    base: PathBuf,
+    /// Languages fetched later. May be the same folder.
+    more: PathBuf,
     threads: usize,
-    vi: Mutex<Option<Arc<Models>>>,
-    en: Mutex<Option<Arc<Models>>>,
+    loaded: Mutex<HashMap<&'static str, Arc<Models>>>,
     lid: Mutex<Option<Arc<tinyasr::lid::Model>>>,
 }
 
-pub const FILES: [&str; 5] = ["vi.tzf", "en-es-it-pt.tzf", "silero_vad.onnx", "tinylid.bin", "tinypar.tpar"];
+const SHARED: [&str; 3] = ["silero_vad.onnx", "tinylid.bin", "tinypar.tpar"];
 
 impl Engine {
-    pub fn new(dir: impl AsRef<Path>) -> Self {
+    pub fn new(base: impl AsRef<Path>, more: impl AsRef<Path>) -> Self {
         let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).div_ceil(2).clamp(1, 4);
-        Self { dir: dir.as_ref().into(), threads, vi: Mutex::default(), en: Mutex::default(), lid: Mutex::default() }
+        Self { base: base.as_ref().into(), more: more.as_ref().into(), threads, loaded: Mutex::default(), lid: Mutex::default() }
     }
-    pub fn missing(&self) -> Vec<&'static str> {
-        FILES.into_iter().filter(|f| !self.dir.join(f).is_file()).collect()
+    /// Files the app cannot work without.
+    pub fn missing(&self) -> Vec<String> {
+        SHARED.into_iter().map(String::from).chain([format!("{}.tzf", packs::BASE)]).filter(|f| !self.base.join(f).is_file()).collect()
+    }
+    pub fn more(&self) -> &Path {
+        &self.more
+    }
+    fn file(&self, p: &Pack) -> Option<PathBuf> {
+        [&self.more, &self.base].into_iter().map(|d| d.join(p.name())).find(|f| f.is_file())
+    }
+    pub fn has(&self, lang: &str) -> bool {
+        packs::of(lang).is_some_and(|p| self.file(p).is_some())
     }
     pub fn models(&self, lang: &str) -> Result<Arc<Models>, String> {
-        let (slot, file) = if lang == "en" { (&self.en, "en-es-it-pt.tzf") } else { (&self.vi, "vi.tzf") };
-        let mut g = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(m) = &*g {
+        let p = packs::of(lang).ok_or("Không có ngôn ngữ này.")?;
+        let mut g = self.loaded.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(m) = g.get(p.file) {
             return Ok(m.clone());
         }
-        let mut m = Models::load_file(self.dir.join(file), self.dir.join("silero_vad.onnx")).map_err(|e| format!("{file}: {e}"))?;
+        let f = self.file(p).ok_or("Chưa tải ngôn ngữ này. Mở Cài đặt, Ngôn ngữ.")?;
+        let mut m = Models::load_file(f, self.base.join("silero_vad.onnx")).map_err(|e| format!("{}: {e}", p.name()))?;
         m.set_threads(self.threads);
-        m.set_para_file(Some(&self.dir.join("tinypar.tpar"))).ok();
+        m.set_para_file(Some(&self.base.join("tinypar.tpar"))).ok();
         let m = Arc::new(m);
-        *g = Some(m.clone());
+        g.insert(p.file, m.clone());
         Ok(m)
     }
-    /// Frees the English model again; it takes about 100 MB.
-    pub fn unload_en(&self) {
-        *self.en.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    /// Frees every model none of these languages use; each takes about 100 MB.
+    pub fn keep_only(&self, langs: &[String]) {
+        self.loaded.lock().unwrap_or_else(|e| e.into_inner()).retain(|f, _| langs.iter().any(|l| packs::of(l).is_some_and(|p| p.file == *f)));
+    }
+    /// Deletes the fetched files that none of these languages use.
+    pub fn drop_unused(&self, langs: &[String]) {
+        self.keep_only(langs);
+        for p in PACKS.iter().filter(|p| p.file != packs::BASE && !langs.iter().any(|l| p.langs.contains(&l.as_str()))) {
+            for d in [&self.more, &self.base] {
+                std::fs::remove_file(d.join(p.name())).ok();
+            }
+        }
     }
     fn lid(&self) -> Result<Arc<tinyasr::lid::Model>, String> {
         let mut g = self.lid.lock().unwrap_or_else(|e| e.into_inner());
         if g.is_none() {
-            let mut m = tinyasr::lid::Model::from_file(self.dir.join("tinylid.bin")).map_err(|e| format!("tinylid: {e}"))?;
+            let mut m = tinyasr::lid::Model::from_file(self.base.join("tinylid.bin")).map_err(|e| format!("tinylid: {e}"))?;
             m.set_threads(self.threads);
-            m.set_vad(&std::fs::read(self.dir.join("silero_vad.onnx")).map_err(|e| e.to_string())?)?;
+            m.set_vad(&std::fs::read(self.base.join("silero_vad.onnx")).map_err(|e| e.to_string())?)?;
             *g = Some(Arc::new(m));
         }
         Ok(g.clone().unwrap())
     }
-    /// English has to be clearly English: a Vietnamese sentence full of tech words stays Vietnamese.
-    pub fn pick(&self, audio: &[f32], want: Lang) -> &'static str {
-        match want {
-            Lang::Vi => "vi",
-            Lang::En => "en",
-            Lang::Auto => match self.lid().ok().and_then(|m| m.detect(tinyasr::lid::first_30s(audio, 16_000), &["vi", "en"])) {
-                Some((l, p)) if l == "en" && p >= 0.7 => "en",
-                _ => "vi",
-            },
+    /// The language of this audio, out of the ones the user speaks. English has to be clearly English: a Vietnamese
+    /// sentence full of tech words stays Vietnamese.
+    pub fn pick(&self, audio: &[f32], want: &str, langs: &[String]) -> String {
+        if want != AUTO {
+            return want.into();
+        }
+        let have: Vec<&str> = langs.iter().map(String::as_str).filter(|l| self.has(l)).collect();
+        if have.len() < 2 {
+            return have.first().copied().unwrap_or("en").into();
+        }
+        let x = tinyasr::lid::first_30s(audio, 16_000);
+        let hear = |c: &[&str]| self.lid().ok().and_then(|m| m.detect(x, c));
+        let others: Vec<&str> = have.iter().copied().filter(|l| *l != "en").collect();
+        match hear(&have) {
+            Some((l, p)) if l == "en" && p < 0.7 => if others.len() == 1 { others[0].into() } else { hear(&others).map_or(others[0].into(), |r| r.0) },
+            Some((l, _)) => l,
+            None => others[0].into(),
         }
     }
-    pub fn transcribe(&self, audio: &[f32], want: Lang, hot: &[String]) -> Result<Transcript, String> {
+    pub fn transcribe(&self, audio: &[f32], want: &str, langs: &[String], hot: &[String]) -> Result<Transcript, String> {
         let audio = &level(audio)[..];
-        let lang = self.pick(audio, want);
-        let m = self.models(lang)?;
-        let mut d = Decoder::new(&m, lang, hot)?;
+        let lang = self.pick(audio, want, langs);
+        let m = self.models(&lang)?;
+        let mut d = Decoder::new(&m, &lang, hot)?;
         d.push(audio);
         Ok(d.finish(audio))
     }
@@ -157,7 +183,11 @@ impl<'m> Decoder<'m> {
         }
         self.recover(audio);
         let mut words: Vec<Word> = Vec::with_capacity(self.words.len());
-        for w in &self.words {
+        for w in &mut self.words {
+            // Spanish sometimes comes with line breaks inside a word
+            if w.text.contains(char::is_whitespace) {
+                w.text = w.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            }
             match words.last_mut() {
                 Some(l) if w.join => {
                     l.t.push_str(&w.text);

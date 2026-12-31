@@ -43,12 +43,13 @@ pub fn core(data: &Path, models: &Path) -> Arc<Core> {
     CORE.get_or_init(|| {
         let store = Store::open(data).or_else(|_| Store::open(std::env::temp_dir().join("BlitzFlow"))).expect("no folder to write to");
         let key = os::unseal(&std::fs::read(store.dir().join("key")).unwrap_or_default());
-        let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), key: Mutex::new(key), meeting: Mutex::default(), emit: OnceLock::new() });
+        let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models, data.join("models")), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), key: Mutex::new(key), meeting: Mutex::default(), emit: OnceLock::new() });
         c.store().purge(store::now()).ok();
         let e = c.clone();
         // the first dictation should not wait for the model to load
         std::thread::spawn(move || {
-            e.engine.models(if e.store().settings.lang == asr::Lang::En { "en" } else { "vi" }).ok();
+            crate::langs::begin(&e);
+            e.engine.models(&e.first()).ok();
         });
         c
     })
@@ -69,6 +70,14 @@ type Heard = Result<(Vec<f32>, Transcript), String>;
 impl Core {
     pub fn store(&self) -> MutexGuard<'_, Store> {
         lock(&self.store)
+    }
+    /// The language to have ready before anything was said.
+    pub fn first(&self) -> String {
+        let s = self.store();
+        if s.settings.lang != asr::AUTO {
+            return s.settings.lang.clone();
+        }
+        s.settings.langs.iter().find(|l| *l != "en" && self.engine.has(l)).cloned().unwrap_or("en".into())
     }
     pub fn say(&self, name: &str, v: Value) {
         if let Some(f) = self.emit.get() {
@@ -224,7 +233,8 @@ impl Core {
         let done = Arc::new(AtomicU64::new(0));
         let (c, d) = (self.clone(), done.clone());
         let h = std::thread::spawn(move || -> Heard {
-            let (want, hot) = { let s = c.store(); (s.settings.lang, s.hot()) };
+            let (want, langs, hot) = { let s = c.store(); (s.settings.lang.clone(), s.settings.langs.clone(), s.hot()) };
+            crate::langs::wait(&want)?;
             let missing = c.engine.missing();
             if !missing.is_empty() {
                 return Err(format!("Thiếu file nhận dạng: {}. Cài lại BlitzFlow.", missing.join(", ")));
@@ -232,9 +242,9 @@ impl Core {
             let copy = |from: usize| { let b = lock(&buf); b[from.min(b.len())..].to_vec() };
             // the language needs a couple of seconds of speech to be sure
             let mut live_at = 0;
-            let first = if want == asr::Lang::En { "en" } else { "vi" };
-            let live_model = c.watched.load(SeqCst).then(|| c.engine.models(first)).transpose()?;
-            let mut live = live_model.as_deref().and_then(|m| asr::Live::new(m, first).ok());
+            let first = c.first();
+            let live_model = c.watched.load(SeqCst).then(|| c.engine.models(&first)).transpose()?;
+            let mut live = live_model.as_deref().and_then(|m| asr::Live::new(m, &first).ok());
             let show = |live: &mut Option<asr::Live>, at: &mut usize| {
                 if let Some(l) = live {
                     let x = copy(*at);
@@ -253,15 +263,15 @@ impl Core {
             }
             if d.load(SeqCst) == 1 && lock(&buf).len() < SR * 5 / 2 {
                 let x = asr::level(&copy(0));
-                let t = c.engine.transcribe(&x, want, &hot)?;
+                let t = c.engine.transcribe(&x, &want, &langs, &hot)?;
                 return Ok((x, t));
             }
             let mut all = copy(0);
             let g = asr::gain(&all);
             all.iter_mut().for_each(|v| *v = (*v * g).clamp(-1.0, 1.0));
-            let lang = c.engine.pick(&all, want);
-            let m = c.engine.models(lang)?;
-            let mut dec = asr::Decoder::new(&m, lang, &hot)?;
+            let lang = c.engine.pick(&all, &want, &langs);
+            let m = c.engine.models(&lang)?;
+            let mut dec = asr::Decoder::new(&m, &lang, &hot)?;
             dec.push(&all);
             loop {
                 let state = d.load(SeqCst);
@@ -290,7 +300,9 @@ impl Core {
         let tone = s.tones.get(app).or(s.tones.get("*")).copied().unwrap_or_default();
         let raw = t.text();
         let exact = tone == Tone::Raw || s.level == 0;
-        let mut out = text::clean(&raw, (!exact).then_some(s.rules), &dict, &snips);
+        // "um" is a filler in English and a real word in German: these rules only know two languages
+        let known = matches!(t.lang.as_str(), "vi" | "en");
+        let mut out = text::clean(&raw, (!exact && known).then_some(s.rules), &dict, &snips);
         if exact || out.is_empty() {
             return (out, false, None);
         }
@@ -407,13 +419,13 @@ impl Core {
 
     /// Runs recognition again on a kept recording.
     pub fn retry(&self, item: u64) -> Result<(), String> {
-        let (p, app, want, hot, failed) = {
+        let (p, app, want, langs, hot, failed) = {
             let s = self.store();
             let i = s.history.iter().find(|i| i.id == item).ok_or("Không còn câu này.")?;
-            (s.audio(item), i.app.clone(), s.settings.lang, s.hot(), i.failed)
+            (s.audio(item), i.app.clone(), s.settings.lang.clone(), s.settings.langs.clone(), s.hot(), i.failed)
         };
         let x = asr::level(&blitz_core::wav::read(&p).map_err(|_| "Bản ghi âm không còn.")?);
-        let t = self.engine.transcribe(&x, want, &hot)?;
+        let t = self.engine.transcribe(&x, &want, &langs, &hot)?;
         let (text, ai, why) = self.polish(&t, &app);
         if text.is_empty() {
             return Err("Vẫn chưa nghe ra. Thử nói lại gần micro hơn.".into());

@@ -2,8 +2,8 @@
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let x = blitz_core::wav::read(a[1].as_ref()).unwrap();
-    let e = blitz_core::asr::Engine::new(&a[0]);
-    for w in e.transcribe(&x, blitz_core::asr::Lang::Auto, &[]).unwrap().words {
+    let e = blitz_core::asr::Engine::new(&a[0], "packs");
+    for w in e.transcribe(&x, "auto", &["vi".into(), "en".into()], &[]).unwrap().words {
         println!("{:6.2} {:6.2} {:.2} {}", w.s, w.e, w.v, w.t);
     }
     for (i, c) in x.chunks(3200).enumerate() {

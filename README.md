@@ -2,7 +2,7 @@
 
 Nói thay gõ, trên Windows, Android, macOS và Linux. Giữ một phím, nói, thả ra là chữ nằm ở chỗ con trỏ.
 
-Viết bằng Rust. Nhận dạng tiếng nói bằng [TinyASR](https://github.com/dkaraush/tinyasr) của Telegram, chạy ngay trên máy, không cần mạng.
+Viết bằng Rust. Nhận dạng tiếng nói bằng [TinyASR](https://github.com/dkaraush/tinyasr) của Telegram, chạy ngay trên máy, không cần mạng. App kèm sẵn tiếng Anh; tiếng Việt và 65 thứ tiếng khác tải thêm trong Cài đặt, Ngôn ngữ (mỗi gói 30 đến 40 MB, lấy từ trang TinyASR trên Hugging Face).
 
 **[Tải bản mới nhất](https://github.com/RealDangTan/Blitz-Flow/releases)**
 
@@ -34,7 +34,7 @@ Tiếng nói không rời khỏi máy. Bản ghi âm tự xóa sau 7 ngày. Ch�
 ## Tự build
 
 ```sh
-sh models/get.sh                                          # tải model, khoảng 80 MB
+sh models/get.sh                                          # tải model, khoảng 45 MB
 cargo install tauri-cli --locked
 cargo tauri build --config app/tauri.desktop.json         # Windows, macOS, Linux
 cd app && cargo tauri android build --apk --target aarch64

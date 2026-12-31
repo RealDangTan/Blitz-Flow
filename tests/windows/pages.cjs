@@ -15,6 +15,8 @@ const { chromium } = require('playwright'), assert = require('assert'), out = pr
   await tap(/Quay lại/); await tap('Thống kê'); await see('stats', 'từ bạn đã nói'); await tap(/Quay lại/);
   await tap('Cài đặt'); await see('settings', 'Giữ bản ghi âm');
   await tap('Kiểm tra'); await p.locator('#up').getByText(/Bản mới nhất|Có bản|GitHub đang bận/).waitFor({ timeout: 35000 }); console.log('ok   asks GitHub for a new version: ' + (await p.locator('#up .sub').textContent())); await tap(/Quay lại/);
+  await tap('Cài đặt'); await tap(/^Ngôn ngữ/); await see('languages', 'Đang dùng'); await tap('Tải Tiếng Hàn'); await p.getByRole('button', { name: 'Bỏ Tiếng Hàn' }).waitFor({ timeout: 60000 }); console.log('ok   fetches Korean');
+  assert(require('fs').existsSync(out + '/data/models/ko.tzf')); await tap('Bỏ Tiếng Hàn'); await p.locator('[data-code=ko] button').click(); await p.getByRole('button', { name: 'Tải Tiếng Hàn' }).waitFor(); assert(!require('fs').existsSync(out + '/data/models/ko.tzf')); console.log('ok   removes it again'); await tap(/Quay lại/); await tap(/Quay lại/);
   await p.locator('.nav button').nth(1).click(); await see('notes', 'Lưu ghi chú'); await tap('Cuộc họp'); await see('meetings', 'Ghi cuộc họp');
   await p.getByText('Ghi cuộc họp').click(); await p.getByText('Bấm để dừng').waitFor(); await p.waitForTimeout(7000); await p.getByText('Bấm để dừng').click(); await p.waitForTimeout(500);
   await p.locator('ul li button').first().click(); await p.getByText('Bạn nói').waitFor({ timeout: 20000 }); await tap('Lời thoại'); await see('meeting', 'Cảnh sát'); await tap(/Quay lại/);

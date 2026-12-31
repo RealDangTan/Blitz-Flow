@@ -1,6 +1,6 @@
 //! Everything the app remembers: three small files in one folder. History is one line per dictation, so saving a new
 //! one never rewrites the old ones.
-use crate::{asr::{Lang, Word}, dock::Dock, hotkey::Binds, llm::Tone, meeting::Meeting, text::{Pair, Rules}};
+use crate::{asr::{AUTO, Word}, dock::Dock, hotkey::Binds, llm::Tone, meeting::Meeting, text::{Pair, Rules}};
 use chrono::{Days, Local, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
@@ -16,7 +16,10 @@ pub struct Template {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub lang: Lang,
+    /// "auto", or one of `langs`.
+    pub lang: String,
+    /// The languages the user speaks. Empty only until the app has started once.
+    pub langs: Vec<String>,
     /// Empty: whatever the system uses.
     pub mic: String,
     pub binds: Binds,
@@ -49,7 +52,8 @@ impl Default for Settings {
     fn default() -> Self {
         let t = |a: &str, b: &str| Template { name: a.into(), what: b.into() };
         Self {
-            lang: Lang::Auto,
+            lang: AUTO.into(),
+            langs: vec![],
             mic: String::new(),
             binds: Binds::default(),
             dock: Dock::default(),
