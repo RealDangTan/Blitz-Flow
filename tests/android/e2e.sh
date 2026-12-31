@@ -47,7 +47,10 @@ adb push tests/audio/vi.m4a /sdcard/Download/blitztest.m4a >/dev/null; adb shell
 spot() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml 2>/dev/null | grep -oE "<node[^>]*(text|content-desc)=\"$1\"[^>]*>" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '; }
 hit() { for _ in 1 2 3 4 5 6; do set -- "$1" $(spot "$1"); [ $# -ge 5 ] && { adb shell input tap $((($2 + $4) / 2)) $((($3 + $5) / 2)); return 0; }; sleep 2; done; return 1; }
 hit "Turn an audio file into text"; check "the key for sound files is on the screen" $? "$(adb shell cat /sdcard/u.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40 | tr '\n' ' ')"
-sleep 3; shot 2-files; hit "blitztest.m4a"; check "Android lists the file" $? "$(adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -40 | tr '\n' ' ')"
+# "Recent", where the list begins, leaves sound out: go to Downloads in the menu, or by way of the phone's own storage
+sleep 3; hit "Show roots"; sleep 1; shot 2-files-menu; hit "Downloads"; sleep 2; shot 2-files
+[ -n "$(spot "blitztest.m4a")" ] || { hit "Show roots"; hit "$(adb shell getprop ro.product.model | tr -d '\r')"; hit "Download"; sleep 2; shot 2-files-storage; }
+hit "blitztest.m4a"; check "Android lists the file" $? "$(adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -40 | tr '\n' ' ')"
 for _ in $(seq 30); do adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)" && break; sleep 2; done; shot 2-file-text
 adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)"; check "a sound file becomes text" $? "$(adb shell cat /data/data/$P/files/data.json | head -c 600)"
 adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1; sleep 3
