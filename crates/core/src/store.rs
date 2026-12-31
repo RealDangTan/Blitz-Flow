@@ -37,6 +37,12 @@ pub struct Settings {
     pub audio_days: u32,
     pub text_days: u32,
     pub welcomed: bool,
+    /// Fetch and install new versions without being asked.
+    pub auto_update: bool,
+    /// When the release page was last read, in milliseconds.
+    pub checked: u64,
+    /// The version last installed automatically: never tried twice, in case it does not take.
+    pub tried: String,
 }
 
 impl Default for Settings {
@@ -59,6 +65,9 @@ impl Default for Settings {
             audio_days: 7,
             text_days: 0,
             welcomed: false,
+            auto_update: true,
+            checked: 0,
+            tried: String::new(),
         }
     }
 }

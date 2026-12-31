@@ -49,7 +49,7 @@ function bar(back, title, right) {
     back ? h('button', { class: 'back', onclick: back, 'aria-label': 'Quay lại, ' + title }, icon('back', 22), h('span', {}, title))
       : h('div', { class: 'brand', 'data-tauri-drag-region': true }, mark(), 'BlitzFlow'),
     right,
-    !back && h('button', { class: 'ib', 'aria-label': 'Cài đặt', onclick: () => go('settings') }, icon('set')),
+    !back && h('button', { class: 'ib', id: 'gear', 'aria-label': fresh() ? 'Cài đặt, có bản mới' : 'Cài đặt', onclick: () => go('settings') }, icon('set')),
     !mobile() && h('button', { class: 'ib', 'aria-label': 'Thu nhỏ', onclick: () => call('window', { what: 'min' }) }, icon('min')),
     !mobile() && h('button', { class: 'ib', 'aria-label': 'Đóng cửa sổ', onclick: () => call('window', { what: 'close' }) }, icon('close')));
 }
@@ -65,6 +65,26 @@ const choose = (label, list, cur, f, plain) => {
   const s = h('select', { class: 'k s sc', 'aria-label': label, onchange: e => f(e.target.value) }, list.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
   return plain ? s : h('label', { class: 'row' }, h('span', { class: 't' }, label), s);
 };
+// ---- new versions ----
+
+let up = { phase: 'idle' };
+const fresh = () => !!up.version;
+function upRow() {
+  const at = up.checked ? when(up.checked) : null, pct = ['loading', 'ready', 'installing'].includes(up.phase);
+  const sub = { checking: 'Đang xem có bản mới không…', loading: `Đang tải bản ${up.version}, ${up.pct}%`, ready: `Bản ${up.version} đã tải xong.` + (B.os === 'windows' && S.auto_update ? ' Tự cài khi bạn nghỉ tay.' : ''), installing: B.os === 'windows' ? 'Đang cài. BlitzFlow sẽ tự mở lại.' : 'Đang chờ Android cài.', error: up.text, found: `Có bản ${up.version}.` }[up.phase]
+    ?? (at ? `Bản mới nhất. Xem lúc ${at.time}, ${at.day.toLowerCase()}.` : 'Chưa kiểm tra bản mới.');
+  const busy = ['checking', 'loading', 'installing'].includes(up.phase);
+  return h('div', { class: 'row', id: 'up', style: 'min-height:66px' }, h('span', { class: 't' }, `BlitzFlow ${B.version}`, h('span', { class: 'sub', role: 'status', style: `display:block;padding-bottom:8px${up.phase === 'error' ? ';color:#FFB09C' : ''}` }, sub)),
+    pct && up.phase === 'loading' ? h('progress', { max: 100, value: up.pct, 'aria-label': 'Đang tải' }) : !busy && h('button', { class: fresh() ? 'k s' : 'k s g', style: 'height:38px;margin-bottom:4px;padding:0 14px;flex:none', onclick: () => run('update', { what: fresh() ? 'go' : 'check' }).catch(() => {}) },
+      fresh() ? up.installs ? up.phase === 'error' ? 'Thử lại' : 'Cập nhật' : 'Mở trang tải' : 'Kiểm tra'));
+}
+on('update', v => {
+  up = v;
+  document.getElementById('up')?.replaceWith(upRow());
+  document.getElementById('gear')?.setAttribute('aria-label', fresh() ? 'Cài đặt, có bản mới' : 'Cài đặt');
+});
+on('oops', fail);
+
 /** Asks once more on the button itself before deleting. */
 function sure(btn, act) {
   let armed = false;
@@ -370,13 +390,14 @@ const pages = {
     shine('hold');
     const days = [['0', 'Không giữ'], ['7', '7 ngày'], ['30', '30 ngày']], texts = [['7', '7 ngày'], ['30', '30 ngày'], ['365', '1 năm'], ['0', 'Mãi mãi']];
     return [bar(() => go('home'), 'Cài đặt'), h('div', { class: 'pg grow', style: 'display:block;padding-bottom:20px' },
-      mobile() ? perms() : [board, hint, rows],
+      fresh() && upRow(), mobile() ? perms() : [board, hint, rows],
       !mobile() && choose('Micro', [['', 'Theo máy'], ...mics.map(m => [m, m])], S.mic, v => set({ mic: v })),
       choose('Ngôn ngữ', [['auto', 'Tự nhận Việt, Anh'], ['vi', 'Tiếng Việt'], ['en', 'Tiếng Anh']], S.lang, v => set({ lang: v })),
       !mobile() && toggle('Nút ở cạnh màn hình', S.show_dock, v => set({ show_dock: v }), 'Đưa chuột sát cạnh để nút trượt ra. Kéo nút để đổi cạnh.'),
+      toggle('Tự cập nhật', S.auto_update, v => set({ auto_update: v }), B.os === 'windows' ? 'Tải ngầm và cài khi bạn không dùng máy.' : 'Tự xem có bản mới và báo ở đây.'),
       !mobile() && toggle('Mở cùng máy', S.autostart, async (v, e) => { if (!await set({ autostart: v })) e.checked = !v; }),
       choose('Giữ bản ghi âm', days, String(S.audio_days), v => set({ audio_days: +v })), choose('Giữ chữ', texts, String(S.text_days), v => set({ text_days: +v })),
-      h('p', { class: 'sub', style: 'border-top:1px solid var(--ln);padding-top:12px' }, `BlitzFlow ${B.version}. Tiếng nói được nhận dạng ngay trên máy, không gửi đi đâu.`))];
+      !fresh() && upRow(), h('p', { class: 'sub', style: 'border-top:1px solid var(--ln);padding-top:12px' }, `Tiếng nói được nhận dạng ngay trên máy, không gửi đi đâu.`))];
   },
 
   async welcome() {
@@ -528,6 +549,7 @@ window.addEventListener('blur', letGo);
 
 try {
   B = await call('boot'); S = B.settings;
+  up = await call('update', { what: 'state' }).catch(() => up);
   if (!S.welcomed) page = { name: 'welcome' };
   await draw();
   if (B.missing.length) toast(`Thiếu file nhận dạng: ${B.missing.join(', ')}. Cài lại BlitzFlow.`, null, null, 60000);

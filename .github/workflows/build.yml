@@ -64,7 +64,7 @@ jobs:
           Start-Process $setup -ArgumentList '/S' -Wait
           $dir = "$env:LOCALAPPDATA/BlitzFlow"; Get-ChildItem -Recurse $dir | Select-Object -ExpandProperty FullName
           $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = 1; npm i --no-save --prefix "$env:RUNNER_TEMP" playwright | Out-Null; $env:NODE_PATH = "$env:RUNNER_TEMP/node_modules"
-          pwsh -STA -NoProfile -File tests/windows/e2e.ps1 -Exe (Get-ChildItem "$dir/blitzflow.exe").FullName -Models "$dir/models" -Out e2e
+          pwsh -STA -NoProfile -File tests/windows/e2e.ps1 -Exe (Get-ChildItem "$dir/blitzflow.exe").FullName -Models "$dir/models" -Out e2e -Setup $setup
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'
         with: { name: windows-test, path: 'e2e/*.png' }
@@ -138,6 +138,8 @@ jobs:
         with: { path: got }
       - env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ inputs.release }}' }
         run: |
+          # the app compares this tag with its own version
+          grep -qx "version = \"${TAG#v}\"" app/Cargo.toml || { echo "tag $TAG is not the version in app/Cargo.toml"; exit 1; }
           mkdir -p dist
           find got/windows got/macos got/linux got/android -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.apk' \) -exec cp {} dist/ \;
           cd dist && ls -la && sha256sum * > SHA256SUMS.txt && cd ..

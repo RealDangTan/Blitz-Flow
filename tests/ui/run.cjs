@@ -104,6 +104,15 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     await p.getByRole('button', { name: 'Thêm mẫu' }).click(); await p.waitForTimeout(80); await p.shot('template-new'); await p.close();
   });
   await test('stats', async () => { const p = await open(); await p.getByRole('button', { name: 'Thống kê' }).click(); await p.getByText('từ bạn đã nói').waitFor(); await p.shot('stats'); await p.locator('.dk').nth(4).click(); await p.close(); });
+  await test('settings: updates', async () => {
+    const p = await open(); await p.getByRole('button', { name: 'Cài đặt' }).click(); await p.getByText('Tự cập nhật').click();
+    assert.deepEqual((await p.calls('set')).at(-1), { patch: { auto_update: false } });
+    await p.locator('#up').scrollIntoViewIfNeeded(); await p.shot('update-idle');
+    await p.getByRole('button', { name: 'Kiểm tra' }).click(); await p.getByText('Có bản 0.2.0').waitFor(); await p.shot('update-found');
+    await p.getByRole('button', { name: 'Cập nhật' }).click(); await p.getByText('42%').waitFor(); await p.shot('update-loading');
+    await p.getByRole('button', { name: /Quay lại/ }).click(); await p.getByRole('button', { name: 'Cài đặt, có bản mới' }).waitFor(); await p.shot('update-dot');
+    await p.getByRole('button', { name: 'Cài đặt, có bản mới' }).click(); await p.getByText('42%').waitFor(); await p.shot('update-top'); await p.close();
+  });
   await test('settings: new shortcut', async () => {
     const p = await open(); await p.getByRole('button', { name: 'Cài đặt' }).click(); await p.getByText('Giữ để nói').waitFor(); await p.shot('settings');
     await p.getByText('Giữ để nói').click(); await p.waitForTimeout(100); assert.deepEqual((await p.calls('set'))[0].patch.binds.hold, ['F9']);

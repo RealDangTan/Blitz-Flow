@@ -2,13 +2,20 @@ package vn.blitz.flow
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
+import androidx.core.content.ContextCompat
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -24,6 +31,7 @@ object Native {
   external fun push(pcm: ShortArray, n: Int)
   external fun perms(json: String)
   external fun copied(item: Long)
+  external fun installed(why: String)
 
   /** Safe to call from both the activity and the service, whichever Android starts first. */
   @Synchronized fun start(c: Context) {
@@ -61,6 +69,42 @@ object Native {
   @JvmStatic fun copy(text: String) {
     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("BlitzFlow", text))
   }
+
+  /** Hands an update to Android, which asks the user and then replaces this app. Empty when it took it. */
+  @JvmStatic fun install(path: String): String = try {
+    val pi = ctx.packageManager.packageInstaller
+    val p = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+      setAppPackageName(ctx.packageName)
+      if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+    }
+    val id = pi.createSession(p)
+    val action = ctx.packageName + ".INSTALLED"
+    val hear = object : BroadcastReceiver() {
+      override fun onReceive(c: Context, i: Intent) {
+        when (val s = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+          PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+            @Suppress("DEPRECATION") val ask = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+            try { (activity ?: ctx).startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { installed("Không mở được bộ cài (${e.message}).") }
+            return
+          }
+          PackageInstaller.STATUS_SUCCESS -> {}
+          PackageInstaller.STATUS_FAILURE_ABORTED -> installed("")
+          PackageInstaller.STATUS_FAILURE_CONFLICT -> installed("Bản mới ký bằng khóa khác nên không cài đè được. Gỡ BlitzFlow rồi cài lại từ trang phát hành.")
+          PackageInstaller.STATUS_FAILURE_STORAGE -> installed("Máy hết chỗ trống để cập nhật.")
+          else -> installed("Android không cài được bản mới (mã $s).")
+        }
+        ctx.unregisterReceiver(this)
+      }
+    }
+    ContextCompat.registerReceiver(ctx, hear, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+    pi.openSession(id).use { s ->
+      val f = File(path)
+      s.openWrite("app", 0, f.length()).use { o -> f.inputStream().use { it.copyTo(o, 1 shl 16) }; s.fsync(o) }
+      val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+      s.commit(PendingIntent.getBroadcast(ctx, id, Intent(action).setPackage(ctx.packageName), flags).intentSender)
+    }
+    ""
+  } catch (e: Exception) { "Không mở được bộ cài (${e.message})." }
 
   /** Empty when the microphone is running, else what went wrong. */
   @SuppressLint("MissingPermission")

@@ -138,3 +138,14 @@ pub fn seal(s: &str) -> Result<Vec<u8>, String> {
 pub fn unseal(b: &[u8]) -> String {
     String::from_utf8(b.to_vec()).unwrap_or_default()
 }
+
+pub fn idle() -> u64 {
+    0
+}
+pub fn install(_: &std::path::Path, _: bool) -> Result<(), String> {
+    Err("Hãy tải bản mới từ trang phát hành.".into())
+}
+pub fn browse(url: &str) -> Result<(), String> {
+    let cmd = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    std::process::Command::new(cmd).arg(url).spawn().map(|_| ()).map_err(|e| format!("Không mở được trình duyệt ({e})."))
+}

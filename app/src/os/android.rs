@@ -116,6 +116,8 @@ extern "system" fn Java_vn_blitz_flow_Native_init(mut e: JNIEnv, this: JObject, 
         tell(name, &v);
         crate::forward(name, v);
     }));
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| crate::update::begin(&core, || false));
 }
 #[unsafe(no_mangle)]
 extern "system" fn Java_vn_blitz_flow_Native_talk(mut e: JNIEnv, _: JObject, what: JString) {
@@ -147,5 +149,24 @@ extern "system" fn Java_vn_blitz_flow_Native_copied(_: JNIEnv, _: JObject, item:
             c.store().edit(item as u64, |i| i.loose = false).ok();
             c.say("history", Value::Null);
         });
+    }
+}
+
+pub fn idle() -> u64 {
+    0
+}
+/// Android asks the user; what they answer comes back through `Native.installed`.
+pub fn install(apk: &std::path::Path, _: bool) -> Result<(), String> {
+    let e = call("install", "(Ljava/lang/String;)Ljava/lang/String;", &[&apk.to_string_lossy()], text).unwrap_or("Không mở được bộ cài.".into());
+    if e.is_empty() { Ok(()) } else { Err(e) }
+}
+pub fn browse(_: &str) -> Result<(), String> {
+    Ok(())
+}
+#[unsafe(no_mangle)]
+extern "system" fn Java_vn_blitz_flow_Native_installed(mut e: JNIEnv, _: JObject, why: JString) {
+    let w = string(&mut e, &why);
+    if let Some(c) = crate::flow::get() {
+        crate::update::failed(&c, w);
     }
 }

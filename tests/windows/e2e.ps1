@@ -1,11 +1,11 @@
 # Drives the real app on a real Windows desktop: hold Caps Lock, "speak" a recording, look at what other windows received.
-param($Exe, $Models, $Out)
+param($Exe, $Models, $Out, $Setup)
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot/../.."
 New-Item -Force -ItemType Directory $Out | Out-Null
 $Out = Resolve-Path $Out
 $data = Join-Path $Out 'data'; Remove-Item -Recurse -Force $data -ErrorAction Ignore; New-Item -ItemType Directory $data | Out-Null
-'{"welcomed":true,"lang":"vi"}' | Set-Content "$data/settings.json" -Encoding ascii
+'{"welcomed":true,"lang":"vi","auto_update":false}' | Set-Content "$data/settings.json" -Encoding ascii
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -121,5 +121,21 @@ $ids | ForEach-Object { Get-Process -Id $_ -ErrorAction Ignore } | ForEach-Objec
 Check 'the app is still running' (-not $app.HasExited) $app.ExitCode
 Get-Content "$Out/stderr.txt" -ErrorAction Ignore | ForEach-Object { "     stderr: $_" }
 Stop-Process -Id $app.Id -ErrorAction Ignore
+
+# 9: a newer version on the (local) release page is fetched, checked and installed by itself, and the app comes back
+if ($Setup) {
+  $env:BLITZFLOW_TEST_UPDATE = 'http://127.0.0.1:8123/list.json'
+  $srv = Start-Process node -ArgumentList "`"$PSScriptRoot/release.cjs`"", "`"$Setup`"" -PassThru -WindowStyle Hidden
+  Set-Content "$data/settings.json" '{"welcomed":true,"lang":"vi"}' -Encoding ascii
+  # the installer has to put this back
+  $gone = Join-Path (Split-Path $Exe) 'models/get.sh'; Remove-Item $gone
+  Start-Sleep 2; $old = Start-Process $Exe -ArgumentList '--hidden' -PassThru
+  $t = Until 90 { $old.HasExited -and (Test-Path $gone) -and (Get-Process blitzflow -ErrorAction Ignore) }
+  Check 'installs an update by itself and comes back' ($t -ge 0) "exited $($old.HasExited), file $(Test-Path $gone), running $(@(Get-Process blitzflow -ErrorAction Ignore).Count); $(Get-Content "$data/settings.json" -Raw)"
+  Write-Host "     took $([Math]::Round($t)) s"
+  Check 'it came back without its window' ((Get-CimInstance Win32_Process -Filter "Name='blitzflow.exe'").CommandLine -match '--hidden') (Get-CimInstance Win32_Process -Filter "Name='blitzflow.exe'").CommandLine
+  Check 'it will not try the same version twice' ((Get-Content "$data/settings.json" -Raw | ConvertFrom-Json).tried -eq '99.0.0') ''
+  Stop-Process -Id $srv.Id -ErrorAction Ignore; Get-Process blitzflow -ErrorAction Ignore | Stop-Process
+}
 Get-Process pwsh | Where-Object { $_.MainWindowTitle -like 'Target?' } | Stop-Process
 exit $bad

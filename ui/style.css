@@ -138,3 +138,10 @@ select option{color:#0B2E27;background:#F9FCF4}
 .xl .cap{left:22px;right:22px;top:10px;bottom:52px;border-radius:42px}
 @media (hover:none){.ib:hover{background:none}}
 .lit-text{color:#0B2E27;--fg2:#4F4B10}
+
+/* a new version is waiting */
+#gear[aria-label*=","]{position:relative}
+#gear[aria-label*=","]::after{content:"";position:absolute;right:9px;top:9px;width:9px;height:9px;border-radius:50%;background:#9AD9C2;box-shadow:0 0 0 2px #11604F}
+#up progress{appearance:none;flex:none;width:92px;height:12px;border:0;border-radius:6px;overflow:hidden;background:#07332A}
+#up progress::-webkit-progress-bar{background:#07332A}
+#up progress::-webkit-progress-value{background:#9AD9C2;border-radius:6px}

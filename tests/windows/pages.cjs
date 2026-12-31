@@ -13,7 +13,8 @@ const { chromium } = require('playwright'), assert = require('assert'), out = pr
   await p.getByRole('button', { name: 'Nghe lại' }).click(); await p.waitForTimeout(1200); assert.deepEqual(await p.locator('.toast').allTextContents(), []); console.log('ok   play the recording');
   await tap(/Quay lại/); await tap('Mở toàn bộ lịch sử'); await p.locator('#find').fill('canh sat'); await p.waitForTimeout(400); assert.equal(await p.locator('.it').count(), 1); console.log('ok   search without accents');
   await tap(/Quay lại/); await tap('Thống kê'); await see('stats', 'từ bạn đã nói'); await tap(/Quay lại/);
-  await tap('Cài đặt'); await see('settings', 'Giữ bản ghi âm'); await tap(/Quay lại/);
+  await tap('Cài đặt'); await see('settings', 'Giữ bản ghi âm');
+  await tap('Kiểm tra'); await p.locator('#up').getByText(/Bản mới nhất|Có bản|GitHub đang bận/).waitFor({ timeout: 35000 }); console.log('ok   asks GitHub for a new version: ' + (await p.locator('#up .sub').textContent())); await tap(/Quay lại/);
   await p.locator('.nav button').nth(1).click(); await see('notes', 'Lưu ghi chú'); await tap('Cuộc họp'); await see('meetings', 'Ghi cuộc họp');
   await p.getByText('Ghi cuộc họp').click(); await p.getByText('Bấm để dừng').waitFor(); await p.waitForTimeout(7000); await p.getByText('Bấm để dừng').click(); await p.waitForTimeout(500);
   await p.locator('ul li button').first().click(); await p.getByText('Bạn nói').waitFor({ timeout: 20000 }); await tap('Lời thoại'); await see('meeting', 'Cảnh sát'); await tap(/Quay lại/);

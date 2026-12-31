@@ -5,6 +5,7 @@ mod flow;
 mod meet;
 mod mic;
 mod os;
+mod update;
 
 use tauri::Emitter;
 #[cfg(desktop)]
@@ -144,6 +145,8 @@ pub fn run() {
                 if let Err(e) = t.build(app) {
                     eprintln!("tray: {e}");
                 }
+                let h = app.handle().clone();
+                update::begin(&core, move || h.get_webview_window("main").is_some());
                 if !std::env::args().any(|a| a == "--hidden") {
                     open_main(app.handle());
                 }

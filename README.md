@@ -50,3 +50,13 @@ Test: `cargo test --release -p blitz-core` và `node tests/ui/run.cjs`. Mỗi l�
 | `vendor/tinyasr` | Mã nguồn TinyASR (Apache-2.0) |
 
 Font Archivo và Reddit Sans theo giấy phép SIL OFL 1.1.
+
+## Tự cập nhật
+
+Hai lần mỗi ngày app đọc trang Release của repo này, không gửi thông tin nào về bạn. File tải về phải khớp mã SHA-256 mà GitHub công bố thì mới được cài.
+
+- **Windows:** tải ngầm, tự cài khi cửa sổ đã đóng và bạn nghỉ tay 3 phút. Tắt ở Cài đặt, Tự cập nhật.
+- **Android:** báo có bản mới, bạn bấm Cập nhật. Chỉ cài đè được khi hai bản ký cùng một khóa: thêm `ANDROID_KEYSTORE_BASE64` và `ANDROID_KEYSTORE_PASSWORD` vào Settings, Secrets and variables, Actions.
+- **macOS, Linux:** báo có bản mới và mở trang tải.
+
+Ra bản mới: đổi `version` trong `app/Cargo.toml`, rồi chạy workflow `build` với `release` là `v` cộng số bản đó.

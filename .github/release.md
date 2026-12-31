@@ -1,4 +1,6 @@
-Bản thử đầu tiên. Nói thay gõ, tiếng Việt và tiếng Anh, nhận dạng ngay trên máy.
+Bản thử. Nói thay gõ, tiếng Việt và tiếng Anh, nhận dạng ngay trên máy.
+
+**Mới:** app tự cập nhật. Bản 0.1.0 chưa có phần này, nên hãy tự cài bản này một lần.
 
 | Máy | Tải file | Lần mở đầu |
 |---|---|---|

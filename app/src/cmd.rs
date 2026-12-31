@@ -267,6 +267,25 @@ mod desk {
     }
 }
 
+/// "state", "check" or "go".
+#[tauri::command]
+fn update(what: String) -> R<Value> {
+    let c = core()?;
+    let d = c.clone();
+    match what.as_str() {
+        "check" => { std::thread::spawn(move || crate::update::check(&d)); }
+        "go" => {
+            std::thread::spawn(move || {
+                if let Err(e) = crate::update::go(&d) {
+                    d.say("oops", json!(e));
+                }
+            });
+        }
+        _ => {}
+    }
+    Ok(crate::update::state(&c))
+}
+
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_try, stats, meetings, meet, desk::window, desk::dock]
+    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_try, stats, meetings, meet, update, desk::window, desk::dock]
 }

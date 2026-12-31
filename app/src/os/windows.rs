@@ -586,3 +586,26 @@ pub fn unseal(b: &[u8]) -> String {
     }
     String::from_utf8(take(o)).unwrap_or_default()
 }
+
+/// Seconds since the user last touched the keyboard or mouse.
+pub fn idle() -> u64 {
+    let mut i = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    if !unsafe { GetLastInputInfo(&mut i) }.as_bool() {
+        return 0;
+    }
+    (unsafe { windows::Win32::System::SystemInformation::GetTickCount() }.wrapping_sub(i.dwTime) / 1000) as u64
+}
+/// The installer closes this app itself once it is ready to copy, and starts the new one. If it gives up earlier, we are still here.
+pub fn install(setup: &std::path::Path, quiet: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let mut c = std::process::Command::new(setup);
+    c.raw_arg("/S /UPDATE /R");
+    if quiet {
+        c.raw_arg("/ARGS --hidden");
+    }
+    let r = c.status().map_err(|e| format!("Không mở được bộ cài ({e})."))?;
+    Err(format!("Bộ cài dừng giữa chừng (mã {}). Bản cũ vẫn dùng được.", r.code().unwrap_or(-1)))
+}
+pub fn browse(_: &str) -> Result<(), String> {
+    Ok(())
+}
