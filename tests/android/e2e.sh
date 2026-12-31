@@ -20,11 +20,15 @@ field() {
   echo "$X"; for _ in $(seq 10); do [ -n "$(box)" ] && break; sleep 1; done
 }
 
+count() { adb shell "cat /data/data/$P/files/history.jsonl 2>/dev/null | wc -l" | tr -d ' \r'; }
+open() { adb shell dumpsys input_method | grep -q mInputShown=true; }
+again() { adb shell settings put secure enabled_accessibility_services '""'; sleep 2; adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; sleep 4; }
+
 # emulators can be slow: wait until this many texts are in history. Reading the screen with uiautomator would switch our service off meanwhile.
-said() { for _ in $(seq 40); do [ "$(adb shell "cat /data/data/$P/files/history.jsonl 2>/dev/null | wc -l" | tr -d ' \r')" -ge "$1" ] && break; sleep 1; done; sleep 2; }
+said() { for _ in $(seq 40); do [ "$(count)" -ge "$1" ] && break; sleep 1; done; sleep 2; }
 
 # opens a search box and waits for Android's own keyboard; only then is a missing button our fault
-search() { for _ in 1 2 3 4 5 6; do adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null 2>&1; sleep 6; adb shell dumpsys input_method | grep -q mInputShown=true && return; adb shell input keyevent HOME; sleep 2; done; }
+search() { for _ in 1 2 3 4 5 6; do adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null 2>&1; sleep 6; open && return; adb shell input keyevent HOME; sleep 2; done; }
 
 adb root >/dev/null; sleep 3; adb wait-for-device
 # the file for real phones: this Android also accepts their kind of processor
@@ -43,17 +47,20 @@ shot 2-app-ready
 adb shell input keyevent HOME; sleep 2; [ -z "$(box)" ]; check "no button without a keyboard" $? "$(box)"
 search; shot 3-keyboard
 [ -n "$(box)" ]; check "the button comes with the keyboard" $? "$(adb shell dumpsys input_method | grep -E 'mInputShown|mImeWindowVis')"
-tap; sleep 3
-# the search screen sometimes closes by itself just before the tap, which then lands on the home screen: that is not the app
-if ! adb shell dumpsys input_method | grep -q mInputShown=true; then echo "     the search box went away, once more"; shot 3-gone; search; tap; sleep 3; fi
-shot 4-listening; sleep 5
-T=3 tap; said 1; shot 5-written
+# the system's search screen sometimes closes by itself, before the tap or while we speak. The app then rightly shows a card,
+# but that is not what is tested here: begin again with a new box. Everything else that goes wrong still fails.
+for _ in 1 2 3; do
+  N=$(count); tap; sleep 3; shot 4-listening; sleep 5; T=3 tap; said $((N + 1)); shot 5-written
+  open && break
+  echo "     the search box went away, once more"; shot 5-gone; again; search
+done
 F=$(field); echo "     field:$F"; echo "$F" | grep -qi "$(cat tests/audio/vi.txt)"; check "the words are in the box" $? "$F"
 # leave while speaking: a card instead
-tap; sleep 6; adb shell input keyevent HOME; sleep 2; T=3 tap; said 2; shot 6-card
+open || search
+N=$(count); tap; sleep 6; adb shell input keyevent HOME; sleep 2; T=3 tap; said $((N + 1)); shot 6-card
 set -- $(box); [ $# -ge 4 ] && [ $(($4 - $2)) -gt 200 ]; check "a card shows text that found no field" $? "$*"
 # the recording above stood in for the microphone; now make sure Android lets the real one through while another app is in front
-adb shell rm /data/data/$P/files/test.wav; adb shell settings put secure enabled_accessibility_services '""'; sleep 2; adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; sleep 4
+adb shell rm /data/data/$P/files/test.wav; again
 search
 adb logcat -c; echo "     button at $(box)"; tap; sleep 1; shot 7-microphone
 M=$(adb shell dumpsys audio | grep -E "pack:$P" | tail -1); echo "     $M"
