@@ -1,6 +1,9 @@
 Bản thử. Nói thay gõ, nhận dạng ngay trên máy. Bộ cài kèm tiếng Anh; tiếng Việt và 65 thứ tiếng khác tải thêm trong app.
 
-**Mới:** bộ cài nhẹ còn khoảng một nửa, thêm màn Ngôn ngữ. Ai đang dùng tiếng Việt thì app tự giữ lại hoặc tải lại.
+**Mới:**
+- Bộ cài nhẹ còn khoảng một nửa. Chọn và tải thêm ngôn ngữ trong Cài đặt, Ngôn ngữ. Ai đang dùng tiếng Việt thì app tự tải lại.
+- Màn **Chi phí AI**: tiền OpenRouter hôm nay, tháng này, từ trước tới nay, và theo từng model.
+- Danh sách model hiện rõ model đang dùng. Menu chọn vẽ theo kiểu của app, khoảng cách các màn đều hơn.
 
 | Máy | Tải file | Lần mở đầu |
 |---|---|---|

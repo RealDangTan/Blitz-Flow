@@ -116,6 +116,26 @@ pub struct Data {
     pub notes: Vec<Note>,
     pub meetings: Vec<Meeting>,
     pub days: BTreeMap<NaiveDate, Day>,
+    /// What the AI cost, by day and model.
+    pub spend: BTreeMap<NaiveDate, BTreeMap<String, Spend>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Spend {
+    pub calls: u32,
+    /// US dollars.
+    pub usd: f64,
+}
+
+/// This app's own count, by the calendar of this machine.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Bill {
+    pub today: f64,
+    pub month: f64,
+    pub total: f64,
+    /// All time, dearest first.
+    pub models: Vec<(String, Spend)>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -220,6 +240,29 @@ impl Store {
         std::fs::OpenOptions::new().create(true).append(true).open(self.dir.join("history.jsonl"))?.write_all(&b)?;
         self.history.push(i);
         Ok(())
+    }
+    pub fn paid(&mut self, day: NaiveDate, model: &str, usd: f64) -> std::io::Result<()> {
+        let s = self.data.spend.entry(day).or_default().entry(model.into()).or_default();
+        s.calls += 1;
+        s.usd += usd;
+        self.save_data()
+    }
+    pub fn bill(&self, today: NaiveDate) -> Bill {
+        let (mut b, mut by) = (Bill::default(), BTreeMap::<&String, Spend>::new());
+        let month = |d: &NaiveDate| d.format("%Y%m").to_string();
+        for (d, models) in &self.data.spend {
+            for (m, s) in models {
+                b.total += s.usd;
+                b.today += if *d == today { s.usd } else { 0.0 };
+                b.month += if month(d) == month(&today) { s.usd } else { 0.0 };
+                let e = by.entry(m).or_default();
+                e.calls += s.calls;
+                e.usd += s.usd;
+            }
+        }
+        b.models = by.into_iter().map(|(m, s)| (m.clone(), s)).collect();
+        b.models.sort_by(|a, b| b.1.usd.total_cmp(&a.1.usd));
+        b
     }
     pub fn edit(&mut self, id: u64, f: impl FnOnce(&mut Item)) -> std::io::Result<()> {
         if let Some(i) = self.history.iter_mut().rev().find(|i| i.id == id) {
@@ -383,5 +426,17 @@ mod tests {
         assert_eq!(r.apps[0], ("Slack".into(), 50));
         assert_eq!(r.apps.iter().map(|a| a.1).sum::<u32>(), 100);
         assert_eq!(Store { dir: t.0.clone(), settings: Settings::default(), data: Data::default(), history: vec![] }.stats(today).total, 0);
+    }
+    #[test]
+    fn adds_up_what_the_ai_cost() {
+        let t = tmp("bill");
+        let mut s = Store::open(&t.0).unwrap();
+        let d = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap();
+        for (day, m, usd) in [(d(11, 30), "a/x", 0.5), (d(12, 1), "a/x", 0.25), (d(12, 31), "b/y", 1.0), (d(12, 31), "b/y", 1.0)] {
+            s.paid(day, m, usd).unwrap();
+        }
+        let b = Store::open(&t.0).unwrap().bill(d(12, 31));
+        assert_eq!((b.today, b.month, b.total), (2.0, 2.25, 2.75));
+        assert_eq!(b.models, vec![("b/y".into(), Spend { calls: 2, usd: 2.0 }), ("a/x".into(), Spend { calls: 2, usd: 0.75 })]);
     }
 }

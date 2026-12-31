@@ -112,9 +112,25 @@ impl Core {
         } else if s.model.is_empty() {
             Err("Chưa chọn model AI. Chọn ở mục Viết lại.")
         } else {
-            let base = std::env::var("BLITZFLOW_TEST_LLM").unwrap_or(llm::OPENROUTER.into());
-            Ok(Client { base, key, model: s.model, think_off: s.think_off })
+            Ok(Client { base: llm_base(), key, model: s.model, think_off: s.think_off })
         }
+    }
+    /// Asks the AI and writes down what it cost.
+    pub fn ask_ai(&self, task: &Task, text: &str, terms: &[String], wait: Duration) -> Result<String, String> {
+        let (c, mut paid) = (self.ai()?, None);
+        let r = c.run(task, text, terms, wait, &mut paid);
+        if let Some(usd) = paid {
+            self.store().paid(store::today(), &c.model, usd).ok();
+        }
+        r
+    }
+    /// What OpenRouter itself says about the key.
+    pub fn account(&self) -> Result<llm::Account, String> {
+        let key = lock(&self.key).clone();
+        if key.is_empty() {
+            return Err("Chưa có khóa OpenRouter.".into());
+        }
+        llm::account(&llm_base(), &key)
     }
     pub fn listening(&self) -> bool {
         lock(&self.now).is_some()
@@ -310,7 +326,7 @@ impl Core {
         let snippet = snips.iter().any(|p| same(&raw, &p.from));
         if s.ai && s.level >= 2 && !snippet {
             let terms: Vec<String> = dict.iter().map(|p| p.to.clone()).collect();
-            match self.ai().map_err(String::from).and_then(|c| c.run(&Task::Tidy { tone, strong: s.level >= 3 }, &out, &terms, llm::PATIENCE)) {
+            match self.ask_ai(&Task::Tidy { tone, strong: s.level >= 3 }, &out, &terms, llm::PATIENCE) {
                 Ok(x) => return (x, true, None),
                 Err(e) => return (out, false, Some(e)),
             }
@@ -377,7 +393,7 @@ impl Core {
     }
     fn rewrite(&self, id: u64, to: &os::Target, task: &Task, picked: &str, base: Item, audio: &[f32]) {
         let hot = self.store().hot();
-        match self.ai().map_err(String::from).and_then(|c| c.run(task, picked, &hot, Duration::from_secs(30))) {
+        match self.ask_ai(task, picked, &hot, Duration::from_secs(30)) {
             Ok(x) => self.deliver(id, to, x, true, None, base, audio),
             Err(e) => self.phase(id, json!({"phase": "error", "text": e})),
         }
@@ -438,4 +454,8 @@ impl Core {
         self.say("history", json!(null));
         why.map_or(Ok(()), Err)
     }
+}
+
+fn llm_base() -> String {
+    std::env::var("BLITZFLOW_TEST_LLM").unwrap_or(llm::OPENROUTER.into())
 }

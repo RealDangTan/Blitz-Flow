@@ -59,12 +59,38 @@ const nav = () => h('nav', { class: 'nav', 'aria-label': 'Mục chính' }, TABS.
 const segs = (list, cur, pick) => h('div', { class: 'tabs rec', role: 'group' }, list.map(([v, t]) =>
   h('button', { class: v === cur ? 'k s' : 'flat', 'aria-pressed': String(v === cur), onclick: () => pick(v) }, t)));
 const toggle = (label, on, flip, sub) => h('label', { class: 'row', style: 'cursor:pointer' },
-  h('span', { class: 't' }, label, sub && h('span', { class: 'sub', style: 'display:block;padding-bottom:8px' }, sub)),
+  h('span', { class: 't' }, label, sub && h('span', { class: 'sub' }, sub)),
   h('input', { type: 'checkbox', class: 'sw', checked: on, onchange: e => flip(e.target.checked, e.target) }));
 const choose = (label, list, cur, f, plain) => {
-  const s = h('select', { class: 'k s sc', 'aria-label': label, onchange: e => f(e.target.value) }, list.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
-  return plain ? s : h('label', { class: 'row' }, h('span', { class: 't' }, label), s);
+  const now = h('span', { class: 'one' }, list.find(([v]) => v === cur)?.[1] ?? cur);
+  const s = opens(h('button', { class: 'k s sc' }, now, icon('down', 16, 2.2)), label, list, cur, (v, t) => { now.textContent = t; f(v); });
+  return plain ? s : h('div', { class: 'row' }, h('span', { class: 't' }, label), s);
 };
+/** Makes a button open the app's own menu: `list` is [value, text] pairs, `f` hears about a new choice. */
+function opens(b, label, list, cur, f) {
+  const say = () => b.setAttribute('aria-label', `${label}: ${list.find(([v]) => v === cur)?.[1] ?? cur}`);
+  say(); b.setAttribute('aria-haspopup', 'listbox'); b.setAttribute('aria-expanded', 'false');
+  b.addEventListener('click', () => {
+    const shut = () => { veil.remove(); b.setAttribute('aria-expanded', 'false'); if (b.isConnected) b.focus({ preventScroll: true }); };
+    const items = list.map(([v, t]) => h('button', { class: 'mi', role: 'option', 'aria-selected': String(v === cur), onclick: () => { shut(); if (v !== cur) { cur = v; say(); f(v, t); } } }, h('span', { class: 'one' }, t), v === cur && icon('check', 20, 2.8)));
+    const box = h('div', { class: 'menu', role: 'listbox', 'aria-label': label }, items);
+    const veil = h('div', { class: 'veil', onclick: e => { if (e.target === veil) shut(); }, onkeydown: e => {
+      const n = items.indexOf(document.activeElement), to = { ArrowDown: n + 1, ArrowUp: n - 1, Home: 0, End: items.length - 1 }[e.key];
+      if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); shut(); } else if (to != null) { e.preventDefault(); items[(to + items.length) % items.length].focus(); }
+    } }, box);
+    root.append(veil); b.setAttribute('aria-expanded', 'true');
+    // below the button if it fits there, else above; never past the edges
+    const r = b.getBoundingClientRect(), w = innerWidth, H = innerHeight, under = H - r.bottom - 24, over = r.top - 24, down = under >= Math.min(box.scrollHeight, 260) || under >= over;
+    box.style.minWidth = `${Math.max(r.width, 176)}px`;
+    box.style.maxHeight = `${down ? under : over}px`;
+    if (r.left + r.width / 2 < w / 2) box.style.left = `${Math.max(12, r.left)}px`; else box.style.right = `${Math.max(12, w - r.right)}px`;
+    if (down) box.style.top = `${r.bottom + 10}px`; else box.style.bottom = `${H - r.top + 8}px`;
+    box.classList.add(down ? 'dw' : 'up');
+    const on = items[Math.max(0, list.findIndex(([v]) => v === cur))];
+    on.focus({ preventScroll: true }); box.scrollTop = on.offsetTop - box.clientHeight / 2 + 24;
+  });
+  return b;
+}
 // ---- languages ----
 
 const NAMES = { vi: 'Việt', en: 'Anh', es: 'Tây Ban Nha', it: 'Ý', pt: 'Bồ Đào Nha', zh: 'Trung', yue: 'Quảng Đông', ja: 'Nhật', ko: 'Hàn', th: 'Thái', lo: 'Lào', km: 'Khmer', my: 'Miến Điện', id: 'Indonesia', ms: 'Mã Lai', fr: 'Pháp', de: 'Đức', ru: 'Nga', uk: 'Ukraina', be: 'Belarus', nl: 'Hà Lan', sv: 'Thụy Điển', no: 'Na Uy', da: 'Đan Mạch', is: 'Iceland', af: 'Afrikaans', pl: 'Ba Lan', cs: 'Séc', sk: 'Slovakia', hu: 'Hungary', fi: 'Phần Lan', et: 'Estonia', lt: 'Litva', lv: 'Latvia', ro: 'Romania', sq: 'Albania', bg: 'Bulgaria', sr: 'Serbia', hr: 'Croatia', bs: 'Bosnia', sl: 'Slovenia', mk: 'Macedonia', el: 'Hy Lạp', tr: 'Thổ Nhĩ Kỳ', az: 'Azerbaijan', ar: 'Ả Rập', he: 'Do Thái', fa: 'Ba Tư', 'ku-Kurmanji': 'Kurd (Kurmanji)', 'ku-Sorani': 'Kurd (Sorani)', hi: 'Hindi', mr: 'Marathi', ur: 'Urdu', bn: 'Bengal', gu: 'Gujarat', pa: 'Punjab', si: 'Sinhala', or: 'Odia', as: 'Assam', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', ml: 'Malayalam', ka: 'Gruzia', hy: 'Armenia', kk: 'Kazakh', ky: 'Kyrgyz', uz: 'Uzbek', tg: 'Tajik', tk: 'Turkmen', tt: 'Tatar', ba: 'Bashkir', mn: 'Mông Cổ', am: 'Amhara' };
@@ -384,13 +410,13 @@ const pages = {
   },
 
   async settings() {
-    const mics = mobile() ? [] : await call('mics').catch(() => []), hint = h('p', { class: 'sub', style: 'min-height:19px;margin:8px 0 2px' }, B.os === 'windows' ? 'Bấm một dòng rồi nhấn phím mới.' : 'Giữ phím để nói, thả để dán.');
+    const mics = mobile() ? [] : await call('mics').catch(() => []), hint = h('p', { class: 'sub', style: 'min-height:19px;margin:12px 0 10px' }, B.os === 'windows' ? 'Bấm một dòng rồi nhấn phím mới.' : 'Giữ phím để nói, thả để dán.');
     const ROWS = [['Tab', 'QWERTYUIOP'], ['CapsLock', 'ASDFGHJKL'], ['Shift', 'ZXCVBNM', 'Shift'], ['Ctrl', 'Win', 'Alt', 'Space', 'Alt', 'Win', 'Ctrl']];
     const wide = { Tab: 1.5, CapsLock: 1.8, Shift: 2.2, Space: 5.4, Ctrl: 1.4, Win: 1.2, Alt: 1.2 };
     const caps = ROWS.map(r => r.flatMap(k => k.length > 1 && k === k.toUpperCase() && !wide[k] ? [...k] : [k]));
-    const board = h('div', { class: 'rec', 'aria-hidden': 'true', style: 'flex:none;border-radius:18px;padding:9px 9px 13px;display:flex;flex-direction:column;gap:6px;margin:4px 0' }, caps.map(r => h('div', { style: 'display:flex;gap:4px' }, r.map(k => h('span', { class: 'mk1', 'data-k': k, style: `flex:${wide[k] ?? 1} 0 0;height:17px` })))));
+    const board = h('div', { class: 'rec', 'aria-hidden': 'true', style: 'flex:none;border-radius:18px;padding:9px 9px 13px;display:flex;flex-direction:column;gap:6px' }, caps.map(r => h('div', { style: 'display:flex;gap:4px' }, r.map(k => h('span', { class: 'mk1', 'data-k': k, style: `flex:${wide[k] ?? 1} 0 0;height:17px` })))));
     const shine = which => { const n = new Set(); board.querySelectorAll('[data-k]').forEach(e => { const y = keys(which).includes(e.dataset.k) && !n.has(e.dataset.k); if (y) n.add(e.dataset.k); e.classList.toggle('hi', y); }); };
-    const rows = [['hold', 'Giữ để nói'], ['hands_free', 'Rảnh tay'], ['command', 'Ra lệnh cho AI'], ['paste_last', 'Dán lại câu cuối']].map(([w, t]) => h('button', { class: 'row', style: 'width:100%;border:0;border-bottom:1px solid var(--ln);background:none;padding:0;font:inherit;color:var(--fg);text-align:left;cursor:pointer', onfocus: () => shine(w), onclick: async e => {
+    const rows = [['hold', 'Giữ để nói'], ['hands_free', 'Rảnh tay'], ['command', 'Ra lệnh cho AI'], ['paste_last', 'Dán lại câu cuối']].map(([w, t]) => h('button', { class: 'row', style: 'width:100%;border:0;border-top:1px solid var(--ln);background:none;font:inherit;color:var(--fg);text-align:left;cursor:pointer', onfocus: () => shine(w), onclick: async e => {
       shine(w);
       if (B.os !== 'windows') return;
       const b = e.currentTarget.lastChild, old = [...b.childNodes];
@@ -404,11 +430,27 @@ const pages = {
       fresh() && upRow(), mobile() ? perms() : [board, hint, rows],
       !mobile() && choose('Micro', [['', 'Theo máy'], ...mics.map(m => [m, m])], S.mic, v => set({ mic: v })),
       h('button', { class: 'row go', onclick: () => go('langs') }, h('span', { class: 't' }, 'Ngôn ngữ'), h('span', { class: 'sub one', style: 'max-width:180px' }, S.langs.map(c => NAMES[c]).join(', ')), icon('next', 18)),
+      B.key && costRow('settings'),
       !mobile() && toggle('Nút ở cạnh màn hình', S.show_dock, v => set({ show_dock: v }), 'Đưa chuột sát cạnh để nút trượt ra. Kéo nút để đổi cạnh.'),
       toggle('Tự cập nhật', S.auto_update, v => set({ auto_update: v }), B.os === 'windows' ? 'Tải ngầm và cài khi bạn không dùng máy.' : 'Tự xem có bản mới và báo ở đây.'),
       !mobile() && toggle('Mở cùng máy', S.autostart, async (v, e) => { if (!await set({ autostart: v })) e.checked = !v; }),
       choose('Giữ bản ghi âm', days, String(S.audio_days), v => set({ audio_days: +v })), choose('Giữ chữ', texts, String(S.text_days), v => set({ text_days: +v })),
       !fresh() && upRow(), h('p', { class: 'sub', style: 'border-top:1px solid var(--ln);padding-top:12px' }, `Tiếng nói được nhận dạng ngay trên máy, không gửi đi đâu.`))];
+  },
+
+  async cost() {
+    const bill = await call('ai_bill'), wait = h('p', { class: 'sub', style: 'margin-top:12px', role: 'status' }, B.key ? 'Đang hỏi OpenRouter…' : 'Chưa có khóa OpenRouter. Đây là số app tự đếm.');
+    const big = h('p', { class: 'd', style: 'margin-left:-2px;font-size:54px;line-height:1.05;font-weight:900;font-stretch:112%;letter-spacing:-.03em;overflow-wrap:anywhere' }), facts = h('dl', { class: 'facts' });
+    const fact = (a, b) => h('div', {}, h('dt', { class: 'sub' }, a), h('dd', { class: 'd' }, b));
+    const show = a => { big.textContent = money(a.month); facts.replaceChildren(fact('Hôm nay', money(a.today)), fact('Từ trước tới nay', money(a.total)), ...a.left == null ? [] : [fact('Hạn mức còn lại', money(a.left))]); };
+    show(bill);
+    if (B.key) quiet(account(true).then(a => { show(a); wait.textContent = `OpenRouter tính cho khóa này, kể cả khi bạn dùng khóa ở app khác. Ngày mới bắt đầu lúc ${new Date(Date.UTC(2026, 0, 1)).getHours()} giờ.`; }, e => { wait.textContent = `${e} Đây là số app tự đếm.`; }));
+    const name = id => models?.find(m => m.id === id)?.name ?? id.split('/').pop();
+    return [bar(() => go(...page.from === 'settings' ? ['settings'] : ['write', { tab: 'ai' }]), 'Chi phí AI'), h('div', { class: 'pg grow', style: 'display:block;padding-top:10px;padding-bottom:20px' },
+      big, h('p', { style: 'margin-top:4px;font-size:18px;line-height:24px;font-weight:500' }, 'tháng này'), wait, facts,
+      h('h2', { class: 'h2', style: 'margin:22px 0 8px' }, 'Theo model'),
+      bill.models.map(([id, s]) => h('div', { class: 'row' }, h('span', { class: 't' }, h('span', { class: 'one', style: 'display:block' }, name(id)), h('span', { class: 'sub' }, `${num(s.calls)} lần`)), h('strong', { class: 'usd' }, money(s.usd)))),
+      h('p', { class: 'sub', style: 'border-top:1px solid var(--ln);padding-top:12px' }, bill.models.length ? 'Chỉ đếm các lần dùng trong BlitzFlow từ bản 0.1.4. Câu AI trả lời quá chậm có thể vẫn bị tính tiền mà không có ở đây.' : 'Chưa có lần nào. App đếm từ bản 0.1.4, mỗi lần dùng AI sẽ hiện ở đây.'))];
   },
 
   async langs() {
@@ -459,11 +501,11 @@ const pages = {
 };
 
 function pick(i, map, cur, f, label) {
-  return h('label', { class: 'pick' }, icon(i, 17), h('span', { class: 'one' }, map[cur]), icon('down', 15), h('select', { 'aria-label': label, onchange: e => f(e.target.value) }, Object.entries(map).map(([v, t]) => h('option', { value: v, selected: v === cur }, t))));
+  return opens(h('button', { class: 'pick' }, icon(i, 17), h('span', { class: 'one' }, map[cur]), icon('down', 15)), label, Object.entries(map), cur, f);
 }
 /** Android only: what has to be allowed before the button can appear beside the keyboard. */
 function perms() {
-  const p = B.perms ?? {}, row = (on, t, sub, what) => h('div', { class: 'row', style: 'min-height:72px' }, h('span', { class: 't' }, t, h('span', { class: 'sub', style: 'display:block' }, sub)), on ? h('span', { style: 'color:#9AD9C2' }, icon('check', 26, 2.6)) : h('button', { class: 'k s', style: 'height:38px;margin-bottom:4px;padding:0 16px;flex:none', onclick: () => call('dock', { what, x: 0, y: 0 }) }, 'Mở'));
+  const p = B.perms ?? {}, row = (on, t, sub, what) => h('div', { class: 'row' }, h('span', { class: 't' }, t, h('span', { class: 'sub' }, sub)), on ? h('span', { style: 'color:#9AD9C2' }, icon('check', 26, 2.6)) : h('button', { class: 'k s', style: 'height:38px;margin-bottom:4px;padding:0 16px;flex:none', onclick: () => call('dock', { what, x: 0, y: 0 }) }, 'Mở'));
   return [row(p.mic, 'Micro', 'Để nghe bạn nói.', 'mic'), row(p.access, 'Trợ năng', 'Để hiện nút khi bàn phím mở và viết chữ vào ô. Nếu bị chặn: mở Thông tin ứng dụng, bấm dấu ba chấm, chọn Cho phép cài đặt bị hạn chế.', 'access')];
 }
 
@@ -481,6 +523,19 @@ async function turnOn() {
   return set(patch);
 }
 const order = by => [...models].sort((a, b) => by === 'cheap' ? a.per_1000 - b.per_1000 : by === 'smart' ? (b.score ?? -1) - (a.score ?? -1) : b.value - a.value);
+/** Real sums are often far below a cent. */
+const money = n => !n ? '$0' : n < 0.00001 ? '<$0,00001' : '$' + (n < 0.01 ? n.toFixed(5) : n < 1 ? n.toFixed(3) : n.toFixed(2)).replace(/(\.\d\d\d*?)0+$/, '$1').replace('.', ',');
+let asked = null, askedAt = 0;
+/** OpenRouter's own figures, asked for at most once a minute. */
+function account(now) {
+  if (!asked || Date.now() - askedAt > (now ? 5e3 : 6e4)) { askedAt = Date.now(); asked = call('ai_account'); asked.catch(() => { asked = null; }); }
+  return asked;
+}
+function costRow(from) {
+  const sum = h('span', { class: 'sub' });
+  quiet(account().catch(() => call('ai_bill')).then(a => { sum.textContent = `${money(a.month)} tháng này`; }));
+  return h('button', { class: 'row go', onclick: () => go('cost', { from }) }, h('span', { class: 't' }, 'Chi phí AI'), sum, icon('next', 18));
+}
 const usd = n => '$' + (n < 0.1 ? n.toFixed(3) : n.toFixed(2)).replace('.', ',');
 
 const writeTabs = {
@@ -514,10 +569,13 @@ const writeTabs = {
       h('div', { style: 'flex:none;padding:8px 20px 6px' }, h('button', { class: 'k g', style: 'width:100%;height:46px', onclick: () => go('write', { tab: 'tpl', edit: S.templates.length }) }, icon('plus'), 'Thêm mẫu'))];
   },
   async ai() {
-    const list = h('div', { role: 'group', 'aria-label': 'Model' }), draws = () => {
+    const using = h('button', { class: 'using', onclick: () => list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }) });
+    const list = h('div', { role: 'group', 'aria-label': 'Model', class: 'mlist' }), draws = () => {
       if (!models) return list.replaceChildren(h('p', { class: 'sub', style: 'padding:14px 0' }, 'Đang lấy danh sách model…'));
       list.replaceChildren(...order(sort).map(m => h('button', { class: 'mrow', 'aria-pressed': String(m.id === S.model), onclick: async () => { await set({ model: m.id, think_off: m.think_off }); draws(); } },
-        h('span', { class: 'k s v', title: 'Điểm thông minh' }, m.score == null ? '–' : String(Math.round(m.score))), h('span', { style: 'min-width:0' }, h('span', { class: 'one', style: 'display:block;font-size:16px;line-height:21px;font-weight:600' }, m.name), h('span', { class: 'sub', style: 'display:block' }, m.id.split('/')[0], m.slow && ' · hay quá 4 giây')), h('span', { style: 'text-align:right;font-weight:650;font-variant-numeric:tabular-nums' }, m.per_1000 ? usd(m.per_1000) : 'Free'))));
+        h('span', { class: 'v', title: 'Điểm thông minh' }, m.score == null ? '–' : String(Math.round(m.score))), h('span', { style: 'min-width:0' }, h('span', { class: 'one', style: 'display:block;font-size:16px;line-height:21px;font-weight:600' }, m.name), h('span', { class: 'sub' }, m.id === S.model ? h('b', {}, 'Đang dùng') : m.id.split('/')[0], m.slow && ' · hay quá 4 giây')), h('span', { class: 'usd' }, m.per_1000 ? usd(m.per_1000) : 'Free'), m.id === S.model && icon('check', 22, 3))));
+      const m = models.find(m => m.id === S.model);
+      using.replaceChildren(h('span', { class: 'one', style: 'display:block' }, m ? ['Đang dùng ', h('b', {}, m.name)] : 'Chưa chọn model.'));
     };
     const load = async () => { try { models ??= await call('ai_models'); draws(); } catch (e) { list.replaceChildren(h('p', { class: 'sub', style: 'padding:14px 0 6px' }, String(e)), h('button', { class: 'k g s2', onclick: load }, 'Tải lại')); } };
     draws(); quiet(load());
@@ -529,10 +587,11 @@ const writeTabs = {
     } }, 'Thử AI');
     const sorts = h('div', {}), drawSort = () => sorts.replaceChildren(segs([['value', 'Đáng tiền'], ['cheap', 'Rẻ nhất'], ['smart', 'Giỏi nhất']], sort, v => { sort = v; drawSort(); draws(); }));
     drawSort();
-    return [h('div', { class: 'pg grow', style: 'display:block;padding-top:8px;padding-bottom:12px' },
-      h('div', { style: 'margin-top:-1px' }, toggle('Cho AI sửa trước khi dán', S.ai, async (v, e) => { if (v) { if (!await turnOn()) e.checked = false; else again(); } else { await set({ ai: false }); again(); } }, S.ai ? 'Chữ được gửi tới OpenRouter. Quá 4 giây thì dán bản làm trên máy.' : 'Đang tắt: nói xong dán luôn, không gửi gì ra ngoài.')),
-      key, h('div', { style: 'display:flex;gap:8px;margin:12px 0 4px' }, S.ai && test, B.key && h('button', { class: 'flat', style: 'height:42px;padding:0 10px;color:var(--fg2)', onclick: async () => { await run('ai_key', { key: '' }); B.key = false; await set({ ai: false }); again(); } }, 'Xóa khóa')),
-      h('div', { style: 'display:flex;align-items:baseline;justify-content:space-between' }, h('h2', { class: 'h2' }, 'Model'), h('span', { class: 'sub' }, 'điểm · giá cho 1.000 câu')), sorts, h('div', { style: 'height:8px' }), list)];
+    return [h('div', { class: 'pg grow', style: 'display:block;padding-bottom:16px' },
+      toggle('Cho AI sửa trước khi dán', S.ai, async (v, e) => { if (v) { if (!await turnOn()) e.checked = false; else again(); } else { await set({ ai: false }); again(); } }, S.ai ? 'Chữ được gửi tới OpenRouter. Quá 4 giây thì dán bản làm trên máy.' : 'Đang tắt: nói xong dán luôn, không gửi gì ra ngoài.'),
+      h('div', { style: 'height:4px' }), key, B.key && h('div', { style: 'display:flex;gap:8px;margin:14px 0 18px' }, S.ai && test, B.key && h('button', { class: 'flat', style: 'height:42px;padding:0 10px;color:var(--fg2)', onclick: async () => { await run('ai_key', { key: '' }); B.key = false; await set({ ai: false }); again(); } }, 'Xóa khóa')),
+      B.key && costRow('ai'),
+      h('h2', { class: 'h2', style: 'margin:22px 0 0' }, 'Model'), using, sorts, h('div', { class: 'sub', style: 'display:flex;justify-content:space-between;margin:14px 0 6px' }, h('span', {}, 'Điểm thông minh'), h('span', {}, 'Giá 1.000 câu')), list)];
   },
 };
 

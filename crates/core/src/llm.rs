@@ -159,7 +159,8 @@ impl Client {
         }
         b
     }
-    pub fn run(&self, task: &Task, text: &str, terms: &[String], wait: Duration) -> Result<String, String> {
+    /// `paid` gets what OpenRouter charged, in US dollars, even when the answer is of no use.
+    pub fn run(&self, task: &Task, text: &str, terms: &[String], wait: Duration, paid: &mut Option<f64>) -> Result<String, String> {
         let (sys, user) = prompt(task, text, terms);
         // Vietnamese can take three tokens a word; thinking models also spend from this budget
         let max = match task {
@@ -176,12 +177,34 @@ impl Client {
             return Err(explain(r.status().as_u16()).into());
         }
         let v: Value = r.body_mut().read_json().map_err(|_| "AI trả lời quá chậm.")?;
+        *paid = v["usage"]["cost"].as_f64();
         let c = &v["choices"][0];
         if c["finish_reason"] == "length" && !matches!(task, Task::Ask(_)) {
             return Err("AI trả lời bị cắt giữa chừng.".into());
         }
         sane(task, text, c["message"]["content"].as_str().unwrap_or("")).ok_or_else(|| "AI trả lời không dùng được.".into())
     }
+}
+
+/// What OpenRouter has charged this key, in US dollars. Its days and months start at midnight UTC.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Account {
+    pub today: f64,
+    pub month: f64,
+    pub total: f64,
+    /// Only for a key with a spending limit.
+    pub left: Option<f64>,
+}
+
+pub fn account(base: &str, key: &str) -> Result<Account, String> {
+    let mut r = agent(Duration::from_secs(12)).get(format!("{base}/key")).header("Authorization", format!("Bearer {key}")).call().map_err(|_| "Không kết nối được OpenRouter.")?;
+    if r.status() != 200 {
+        return Err(explain(r.status().as_u16()).into());
+    }
+    let v: Value = r.body_mut().read_json().map_err(|_| explain(0))?;
+    let n = |k: &str| v["data"][k].as_f64();
+    let total = n("usage").ok_or(explain(0))?;
+    Ok(Account { today: n("usage_daily").unwrap_or(0.0), month: n("usage_monthly").unwrap_or(0.0), total, left: n("limit_remaining") })
 }
 
 /// Finds the JSON object in a reply that may be wrapped in a code fence.
@@ -251,7 +274,7 @@ mod tests {
     }
     #[test]
     fn every_failure_is_an_error_in_plain_words_never_a_hang() {
-        let go = |base: String| Client { base, key: "k".into(), model: "m".into(), think_off: true }.run(&Task::Tidy { tone: Tone::Normal, strong: false }, "mai họp nhé", &[], Duration::from_millis(400));
+        let go = |base: String| Client { base, key: "k".into(), model: "m".into(), think_off: true }.run(&Task::Tidy { tone: Tone::Normal, strong: false }, "mai họp nhé", &[], Duration::from_millis(400), &mut None);
         assert_eq!(go(serve(200, r#"{"choices":[{"message":{"content":"Mai họp nhé."},"finish_reason":"stop"}]}"#, 0)).unwrap(), "Mai họp nhé.");
         assert!(go(serve(401, "{}", 0)).unwrap_err().contains("Khóa"));
         assert!(go(serve(200, "<html>", 0)).is_err());
@@ -260,5 +283,16 @@ mod tests {
         assert!(go(serve(200, "{}", 3000)).unwrap_err().contains("chậm"));
         assert!(t.elapsed().as_millis() < 1500);
         assert!(go("http://127.0.0.1:1".into()).is_err());
+    }
+    #[test]
+    fn learns_what_it_cost() {
+        let mut paid = None;
+        let c = Client { base: serve(200, r#"{"choices":[{"message":{"content":""}}],"usage":{"cost":0.00012}}"#, 0), key: "k".into(), model: "m".into(), think_off: false };
+        assert!(c.run(&Task::Ask("?"), "a", &[], Duration::from_secs(2), &mut paid).is_err());
+        assert_eq!(paid, Some(0.00012));
+        let a = account(&serve(200, r#"{"data":{"usage":1.5,"usage_daily":0.01,"usage_monthly":0.2,"limit_remaining":null}}"#, 0), "k").unwrap();
+        assert_eq!(a, Account { today: 0.01, month: 0.2, total: 1.5, left: None });
+        assert!(account(&serve(401, "{}", 0), "k").unwrap_err().contains("Khóa"));
+        assert!(account(&serve(200, "{}", 0), "k").is_err());
     }
 }

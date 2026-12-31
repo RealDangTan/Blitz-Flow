@@ -12,7 +12,7 @@ Viết bằng Rust. Nhận dạng tiếng nói bằng [TinyASR](https://github.c
 - Nút nhỏ nép ở một trong bốn cạnh màn hình, chỉ trượt ra khi chuột tới gần. Kéo để đổi cạnh.
 - Bỏ từ đệm, hiểu khi bạn tự sửa lời ("2 giờ à không 3 giờ"), tự xuống dòng khi liệt kê.
 - Từ điển, đoạn tắt, lịch sử có tìm kiếm, ghi chú, ghi cuộc họp, thống kê.
-- AI viết lại qua OpenRouter, **mặc định tắt**. Khi bật, chờ tối đa 4 giây rồi dán bản làm trên máy.
+- AI viết lại qua OpenRouter, **mặc định tắt**. Khi bật, chờ tối đa 4 giây rồi dán bản làm trên máy. Màn Chi phí AI cho biết đã tốn bao nhiêu.
 
 ## Phím (Windows)
 

@@ -187,7 +187,19 @@ async fn ai_models() -> R<Vec<llm::Model>> {
 #[tauri::command]
 async fn ai_try(text: String) -> R<String> {
     let t = llm::Task::Tidy { tone: llm::Tone::Normal, strong: false };
-    core()?.ai()?.run(&t, &text, &[], std::time::Duration::from_secs(20))
+    core()?.ask_ai(&t, &text, &[], std::time::Duration::from_secs(20))
+}
+/// What the AI cost, as counted here.
+#[tauri::command]
+fn ai_bill() -> R<Value> {
+    let c = core()?;
+    let s = c.store();
+    Ok(json!(s.bill(blitz_core::store::today())))
+}
+/// The same as counted by OpenRouter, for everything done with the key.
+#[tauri::command]
+async fn ai_account() -> R<llm::Account> {
+    core()?.account()
 }
 #[tauri::command]
 fn stats() -> R<Value> {
@@ -299,5 +311,5 @@ fn update(what: String) -> R<Value> {
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_try, stats, meetings, meet, update, langs, desk::window, desk::dock]
+    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_try, ai_bill, ai_account, stats, meetings, meet, update, langs, desk::window, desk::dock]
 }

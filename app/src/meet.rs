@@ -133,14 +133,14 @@ impl Core {
     }
     pub fn meet_sum(&self, id: u64) -> Result<(), String> {
         let t = self.meet_text(id)?;
-        let r = self.ai()?.run(&Task::Summary, &t, &[], Duration::from_secs(90))?;
+        let r = self.ask_ai(&Task::Summary, &t, &[], Duration::from_secs(90))?;
         let v = llm::json_in(&r).ok_or("AI tóm tắt sai định dạng. Thử lại.")?;
         self.meet_edit(id, |m| { m.apply(&v); m.error.clear(); });
         Ok(())
     }
     pub fn meet_ask(&self, id: u64, q: &str) -> Result<String, String> {
         let t = self.meet_text(id)?;
-        self.ai()?.run(&Task::Ask(q), &t, &[], Duration::from_secs(60))
+        self.ask_ai(&Task::Ask(q), &t, &[], Duration::from_secs(60))
     }
     pub fn meet_delete(&self, id: u64) -> Result<(), String> {
         files(self, id).iter().for_each(|p| { std::fs::remove_file(p).ok(); });

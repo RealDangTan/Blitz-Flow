@@ -100,6 +100,8 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     await p.getByRole('button', { name: 'Rẻ nhất' }).click(); assert((await p.locator('.mrow').first().textContent()).includes('Nano'));
     await p.getByRole('button', { name: 'Giỏi nhất' }).click(); await p.locator('.mrow').first().click(); await p.waitForTimeout(60);
     assert.equal((await p.calls('set')).at(-1).patch.model, 'c/big');
+    assert.equal(await p.locator('.mrow[aria-pressed=true]').count(), 1); assert((await p.locator('.using').textContent()).startsWith('Đang dùng Model Rất Dài')); await p.locator('.using').click(); await p.waitForTimeout(500); await p.shot('ai-chosen');
+    await p.getByRole('button', { name: /^Chi phí AI/ }).click(); await p.getByText('OpenRouter tính cho khóa này').waitFor(); await p.getByText('$0,038').waitFor(); await p.shot('cost'); await p.getByRole('button', { name: /Quay lại/ }).click(); await p.locator('.sw').waitFor();
     await p.locator('.sw').click(); await p.waitForTimeout(80); assert.deepEqual((await p.calls('set')).at(-1).patch, { ai: false });
     await p.getByRole('button', { name: 'Giọng' }).click(); await p.waitForTimeout(80); await p.shot('tones'); await p.getByRole('button', { name: 'Mẫu' }).click(); await p.waitForTimeout(80); await p.shot('templates');
     await p.getByRole('button', { name: 'Thêm mẫu' }).click(); await p.waitForTimeout(80); await p.shot('template-new'); await p.close();
@@ -114,8 +116,20 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     assert.deepEqual((await p.calls('langs')).filter(c => c.what !== 'state').map(c => [c.what, c.code].join(' ')), ['add ru', 'add ko', 'drop en']);
     await p.locator('#find').fill('nhat'); assert.equal(await p.locator('#find~ul .row').count(), 1); await p.locator('#find').fill('qqq'); await p.getByText('Không có ngôn ngữ này').waitFor();
     await p.getByRole('button', { name: /Quay lại/ }).click(); await p.getByRole('button', { name: /Quay lại/ }).click();
-    await p.locator('.pick select').selectOption('ru'); await p.waitForTimeout(80); assert.equal((await p.calls('set')).at(-1).patch.lang, 'ru');
-    await p.locator('.pick select').selectOption('more'); await p.locator('#find').waitFor(); await p.close();
+    await p.locator('.pick').click(); await p.getByRole('option', { name: 'Tiếng Nga' }).waitFor(); await p.shot('menu-home'); await p.keyboard.press('Escape'); assert.equal(await p.locator('.menu').count(), 0);
+    await p.locator('.pick').click(); await p.getByRole('option', { name: 'Tiếng Nga' }).click(); await p.waitForTimeout(80); assert.equal((await p.calls('set')).at(-1).patch.lang, 'ru');
+    await p.locator('.pick').click(); await p.getByRole('option', { name: 'Thêm ngôn ngữ' }).click(); await p.locator('#find').waitFor(); await p.close();
+  });
+  await test('cost: offline and nothing spent', async () => {
+    const p = await open('index.html?offline&empty'); await p.getByRole('button', { name: 'Cài đặt' }).click(); await p.getByText('Giữ chữ').waitFor(); assert.equal(await p.getByText('Chi phí AI').count(), 0);
+    await p.getByRole('button', { name: /Quay lại/ }).click(); await p.getByRole('button', { name: 'Viết lại' }).click(); await p.getByRole('button', { name: 'AI', exact: true }).click(); await p.locator('#key').fill('sk-or-test'); await p.locator('#key').blur(); await p.getByText('Đã lưu khóa').first().waitFor();
+    await p.getByRole('button', { name: /^Chi phí AI/ }).click(); await p.getByText('Đây là số app tự đếm').waitFor(); await p.getByText('Chưa có lần nào').waitFor(); await p.shot('cost-offline'); await p.close();
+  });
+  await test('menu: keyboard, choosing, clicking beside it', async () => {
+    const p = await open(); await p.getByRole('button', { name: 'Cài đặt' }).click(); const b = p.getByRole('button', { name: /^Giữ chữ/ }); await b.scrollIntoViewIfNeeded(); await b.click(); await p.locator('.menu').waitFor(); await p.waitForTimeout(200); await p.shot('menu-settings');
+    const m = await p.locator('.menu').boundingBox(); assert(m.y >= 0 && m.y + m.height <= 640 && m.x >= 0 && m.x + m.width <= 360, JSON.stringify(m));
+    await p.keyboard.press('Home'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(80); assert.deepEqual((await p.calls('set')).at(-1).patch, { text_days: 30 }); assert.equal((await b.textContent()).trim(), '30 ngày');
+    await b.click(); await p.mouse.click(5, 100); assert.equal(await p.locator('.menu').count(), 0); assert.equal((await p.calls('set')).length, 1); await p.close();
   });
   await test('settings: updates', async () => {
     const p = await open(); await p.getByRole('button', { name: 'Cài đặt' }).click(); await p.getByText('Tự cập nhật').click();
