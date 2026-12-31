@@ -131,6 +131,9 @@ pub fn forward(name: &str, v: serde_json::Value) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let b = tauri::Builder::default();
+    // the window library otherwise takes raw key input while our window is in front, and Windows then skips our keyboard hook
+    #[cfg(windows)]
+    let b = b.device_event_filter(tauri::DeviceEventFilter::Always);
     #[cfg(desktop)]
     let b = b
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open_main(app)))
