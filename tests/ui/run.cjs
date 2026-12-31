@@ -100,7 +100,7 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     const p = await open(); await p.locator('.it .o').first().click(); await p.locator('textarea').waitFor(); await p.shot('detail'); assert.equal(await p.getByRole('button', { name: L('Save changes', 'Lưu sửa') }).count(), 0);
     // the app plays it, the page shows how far it is
     const lit = () => p.locator('.wv i').evaluateAll(l => l.filter(e => e.style.background.includes('249')).length);
-    await p.getByRole('button', { name: L('Play the recording', 'Nghe lại') }).click(); await p.getByRole('button', { name: L('Stop', 'Dừng'), exact: true }).waitFor(); await p.waitForTimeout(400); assert(await lit() > 10); await p.shot('detail-playing');
+    await p.getByRole('button', { name: L('Play the recording', 'Nghe lại') }).click(); await p.getByRole('button', { name: L('Stop', 'Dừng'), exact: true }).waitFor(); await p.waitForFunction(() => [...document.querySelectorAll('.wv i')].filter(e => e.style.background.includes('249')).length > 10); await p.shot('detail-playing');
     await p.getByRole('button', { name: L('Play the recording', 'Nghe lại') }).waitFor(); assert.equal(await lit(), 0);
     await p.getByRole('button', { name: L('Play the recording', 'Nghe lại') }).click(); await p.getByRole('button', { name: L('Stop', 'Dừng'), exact: true }).click(); await p.waitForTimeout(60); assert.equal((await p.calls('play')).at(-1).id, null); assert.equal((await p.calls('audio')).length, 0);
     await p.locator('textarea').fill(L('Let’s meet tomorrow, bring the summary', 'Mai mình họp, nhớ mang report')); await p.getByRole('button', { name: L('Save changes', 'Lưu sửa') }).click(); await p.shot('detail-learn');
