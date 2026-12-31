@@ -1,5 +1,5 @@
 //! Speech to words with TinyASR: works out the language, decodes while you speak, and checks for dropped speech.
-use crate::{packs::{self, PACKS, Pack}, tr};
+use crate::{packs::{self, PACKS, SHARED}, tr};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -46,25 +46,48 @@ pub struct Engine {
     lid: Mutex<Option<Arc<tinyasr::lid::Model>>>,
 }
 
-const SHARED: [&str; 3] = ["silero_vad.onnx", "tinylid.bin", "tinypar.tpar"];
+/// Every file that can belong to TinyASR.
+fn names() -> impl Iterator<Item = String> {
+    SHARED.into_iter().map(|s| s.0.to_string()).chain(PACKS.iter().map(|p| p.name()))
+}
 
 impl Engine {
     pub fn new(base: impl AsRef<Path>, more: impl AsRef<Path>) -> Self {
         let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).div_ceil(2).clamp(1, 4);
         Self { base: base.as_ref().into(), more: more.as_ref().into(), threads, loaded: Mutex::default(), lid: Mutex::default() }
     }
-    /// Files the app cannot work without.
+    /// Files this engine cannot work without.
     pub fn missing(&self) -> Vec<String> {
-        SHARED.into_iter().map(String::from).chain([format!("{}.tzf", packs::BASE)]).filter(|f| !self.base.join(f).is_file()).collect()
+        SHARED.into_iter().map(|s| s.0.to_string()).chain([format!("{}.tzf", packs::BASE)]).filter(|f| self.path(f).is_none()).collect()
     }
     pub fn more(&self) -> &Path {
         &self.more
     }
-    fn file(&self, p: &Pack) -> Option<PathBuf> {
-        [&self.more, &self.base].into_iter().map(|d| d.join(p.name())).find(|f| f.is_file())
+    /// Where a file is, if it is anywhere.
+    pub fn path(&self, name: &str) -> Option<PathBuf> {
+        [&self.more, &self.base].into_iter().map(|d| d.join(name)).find(|f| f.is_file())
+    }
+    fn shared(&self, name: &str) -> PathBuf {
+        self.path(name).unwrap_or_else(|| self.base.join(name))
     }
     pub fn has(&self, lang: &str) -> bool {
-        packs::of(lang).is_some_and(|p| self.file(p).is_some())
+        packs::of(lang).is_some_and(|p| self.path(&p.name()).is_some())
+    }
+    /// Bytes on disk.
+    pub fn size(&self) -> u64 {
+        names().filter_map(|n| self.path(&n)?.metadata().ok()).map(|m| m.len()).sum()
+    }
+    /// Deletes all of it. The error names what would not go.
+    pub fn forget(&self) -> Result<(), String> {
+        self.keep_only(&[]);
+        *self.lid.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        for n in names() {
+            for d in [&self.more, &self.base] {
+                std::fs::remove_file(d.join(&n)).ok();
+            }
+        }
+        let left: Vec<String> = names().filter(|n| self.path(n).is_some()).collect();
+        if left.is_empty() { Ok(()) } else { Err(tr!("Could not delete {}.", "Không xóa được {}.", left.join(", "))) }
     }
     pub fn models(&self, lang: &str) -> Result<Arc<Models>, String> {
         let p = packs::of(lang).ok_or(tr("There is no such language.", "Không có ngôn ngữ này."))?;
@@ -72,10 +95,10 @@ impl Engine {
         if let Some(m) = g.get(p.file) {
             return Ok(m.clone());
         }
-        let f = self.file(p).ok_or(tr("This language is not downloaded yet. Open Settings, Spoken languages.", "Chưa tải ngôn ngữ này. Mở Cài đặt, Ngôn ngữ."))?;
-        let mut m = Models::load_file(f, self.base.join("silero_vad.onnx")).map_err(|e| format!("{}: {e}", p.name()))?;
+        let f = self.path(&p.name()).ok_or(tr("This language is not downloaded yet. Open Settings, Spoken languages.", "Chưa tải ngôn ngữ này. Mở Cài đặt, Ngôn ngữ."))?;
+        let mut m = Models::load_file(f, self.shared("silero_vad.onnx")).map_err(|e| format!("{}: {e}", p.name()))?;
         m.set_threads(self.threads);
-        m.set_para_file(Some(&self.base.join("tinypar.tpar"))).ok();
+        m.set_para_file(Some(&self.shared("tinypar.tpar"))).ok();
         let m = Arc::new(m);
         g.insert(p.file, m.clone());
         Ok(m)
@@ -96,9 +119,9 @@ impl Engine {
     fn lid(&self) -> Result<Arc<tinyasr::lid::Model>, String> {
         let mut g = self.lid.lock().unwrap_or_else(|e| e.into_inner());
         if g.is_none() {
-            let mut m = tinyasr::lid::Model::from_file(self.base.join("tinylid.bin")).map_err(|e| format!("tinylid: {e}"))?;
+            let mut m = tinyasr::lid::Model::from_file(self.shared("tinylid.bin")).map_err(|e| format!("tinylid: {e}"))?;
             m.set_threads(self.threads);
-            m.set_vad(&std::fs::read(self.base.join("silero_vad.onnx")).map_err(|e| e.to_string())?)?;
+            m.set_vad(&std::fs::read(self.shared("silero_vad.onnx")).map_err(|e| e.to_string())?)?;
             *g = Some(Arc::new(m));
         }
         Ok(g.clone().unwrap())
@@ -224,7 +247,7 @@ impl<'m> Decoder<'m> {
 }
 
 /// Stretches of clear speech (s), from energy: 1 = well above the quiet parts of this recording.
-fn speech(audio: &[f32]) -> Vec<(f32, f32)> {
+pub(crate) fn speech(audio: &[f32]) -> Vec<(f32, f32)> {
     const N: usize = 640; // 40 ms
     let e: Vec<f32> = audio.chunks(N).map(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt()).collect();
     if e.is_empty() {
@@ -281,7 +304,7 @@ fn trim_seam(found: &mut Vec<tinyasr::Word>, before: Option<&tinyasr::Word>, aft
     }
 }
 
-fn loudness(audio: &[f32], words: &mut [Word]) {
+pub(crate) fn loudness(audio: &[f32], words: &mut [Word]) {
     let db: Vec<f32> = words
         .iter()
         .map(|w| {
@@ -351,6 +374,25 @@ mod tests {
         assert_eq!(gaps(&[(0.0, 3.0)], &[]), [(0.0, 3.0)]);
         assert!(gaps(&[(0.0, 0.8)], &[]).is_empty());
         assert!(gaps(&[(0.0, 3.0)], &[w(0.0, 1.0), w(1.5, 2.9)]).is_empty());
+    }
+    #[test]
+    fn deletes_every_file_wherever_it_is() {
+        let d = std::env::temp_dir().join(format!("blitz-asr-{}", std::process::id()));
+        let (base, more) = (d.join("base"), d.join("more"));
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::create_dir_all(&more).unwrap();
+        let e = Engine::new(&base, &more);
+        assert_eq!(e.missing().len(), 4);
+        // fetched again, they are in the other folder
+        for (dir, n) in [(&more, "silero_vad.onnx"), (&more, "tinylid.bin"), (&base, "tinypar.tpar"), (&base, "en-es-it-pt.tzf"), (&more, "vi.tzf"), (&more, "mine.txt")] {
+            std::fs::write(dir.join(n), b"1234").unwrap();
+        }
+        assert!(e.missing().is_empty() && e.has("vi") && e.has("pt") && !e.has("ja"));
+        assert_eq!(e.size(), 20);
+        e.forget().unwrap();
+        assert_eq!((e.size(), e.missing().len()), (0, 4));
+        assert!(more.join("mine.txt").is_file());
+        std::fs::remove_dir_all(d).ok();
     }
     #[test]
     fn energy_marks_the_loud_part() {

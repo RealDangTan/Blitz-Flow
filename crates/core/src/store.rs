@@ -1,6 +1,6 @@
 //! Everything the app remembers: three small files in one folder. History is one line per dictation, so saving a new
 //! one never rewrites the old ones.
-use crate::{asr::{AUTO, Word}, dock::Dock, hotkey::Binds, i18n, llm::Tone, meeting::Meeting, text::{Pair, Rules}, tr};
+use crate::{asr::{AUTO, Word}, cloud::Stt, dock::Dock, hotkey::Binds, i18n, llm::Tone, meeting::Meeting, text::{Pair, Rules}, tr};
 use chrono::{Days, Local, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
@@ -34,6 +34,11 @@ pub struct Settings {
     pub ai: bool,
     pub model: String,
     pub think_off: bool,
+    /// Speech is recognized by `stt` on OpenRouter, not on this device.
+    pub cloud: bool,
+    pub stt: Stt,
+    /// The user deleted TinyASR. An update of the app brings its files back, so this has to be remembered.
+    pub no_local: bool,
     /// App name to tone; "*" is every other app.
     pub tones: BTreeMap<String, Tone>,
     pub templates: Vec<Template>,
@@ -88,6 +93,9 @@ impl Default for Settings {
             ai: false,
             model: String::new(),
             think_off: false,
+            cloud: false,
+            stt: Stt::default(),
+            no_local: false,
             tones: BTreeMap::new(),
             templates: TEMPLATES.map(|b| template(b[i18n::vi() as usize])).into(),
             autostart: false,

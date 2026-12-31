@@ -82,9 +82,13 @@ pub struct Model {
     pub value: f64,
 }
 
+/// OpenRouter writes prices as text.
+pub(crate) fn num(v: &Value) -> Option<f64> {
+    v.as_str().and_then(|s| s.parse().ok()).or(v.as_f64())
+}
+
 /// Reads OpenRouter's /models answer into a list, best value first.
 pub fn rank(v: &Value) -> Vec<Model> {
-    let num = |v: &Value| v.as_str().and_then(|s| s.parse::<f64>().ok()).or(v.as_f64());
     let mut all: Vec<Model> = v["data"].as_array().into_iter().flatten().filter_map(|m| {
         let id = m["id"].as_str()?;
         let (i, o) = (num(&m["pricing"]["prompt"])? * 1e6, num(&m["pricing"]["completion"])? * 1e6);
@@ -119,7 +123,7 @@ pub fn rank(v: &Value) -> Vec<Model> {
     all
 }
 
-fn agent(t: Duration) -> ureq::Agent {
+pub(crate) fn agent(t: Duration) -> ureq::Agent {
     let c = ureq::Agent::config_builder().timeout_global(Some(t)).http_status_as_error(false);
     // the system's certificates, so antivirus and company proxies work
     #[cfg(not(target_os = "android"))]
@@ -127,9 +131,13 @@ fn agent(t: Duration) -> ureq::Agent {
     c.build().into()
 }
 
+/// One of OpenRouter's public lists.
+pub(crate) fn list(what: &str) -> Result<Value, String> {
+    agent(Duration::from_secs(20)).get(format!("{OPENROUTER}/{what}")).call().and_then(|mut r| r.body_mut().with_config().limit(40 << 20).read_json()).map_err(|_| tr("Could not get the list of models. Check your connection.", "Không tải được danh sách model. Kiểm tra mạng.").into())
+}
+
 pub fn models() -> Result<Vec<Model>, String> {
-    let v: Value = agent(Duration::from_secs(20)).get(format!("{OPENROUTER}/models")).call().and_then(|mut r| r.body_mut().with_config().limit(40 << 20).read_json()).map_err(|_| tr("Could not get the list of models. Check your connection.", "Không tải được danh sách model. Kiểm tra mạng."))?;
-    let m = rank(&v);
+    let m = rank(&list("models")?);
     if m.is_empty() { Err(tr("OpenRouter sent an empty list.", "OpenRouter trả về danh sách trống.").into()) } else { Ok(m) }
 }
 
@@ -214,7 +222,7 @@ pub fn json_in(s: &str) -> Option<Value> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::{Read, Write};
     fn m(id: &str, i: &str, o: &str, iq: Value, must: bool) -> Value {
@@ -249,7 +257,7 @@ mod tests {
         assert_eq!(u.matches("</text>").count(), 1);
     }
     /// A server that answers once with `status` and `body` after `delay`.
-    fn serve(status: u16, body: &'static str, delay: u64) -> String {
+    pub(crate) fn serve(status: u16, body: &'static str, delay: u64) -> String {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let a = format!("http://{}", l.local_addr().unwrap());
         std::thread::spawn(move || {

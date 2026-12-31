@@ -1,4 +1,4 @@
-// node tests/ui/run.cjs [folder for screenshots]
+// node tests/ui/run.cjs [folder for screenshots]    ONLY=<regex> runs just the tests with such a name
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const ui = path.join(__dirname, '../../ui'), shots = process.argv[2], types = { js: 'text/javascript', css: 'text/css', html: 'text/html', woff2: 'font/woff2' };
 const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?')[0]); if (!fs.existsSync(p) || !p.startsWith(ui)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[p.split('.').pop()] ?? '' }); fs.createReadStream(p).pipe(r); });
@@ -22,7 +22,7 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
       if (shots) await p.screenshot({ path: `${shots}/${ui}-${String(++n).padStart(2, '0')}-${name}.png`, omitBackground: true });
       // nothing may stick out sideways or be cut off without an ellipsis
       const bad = await p.evaluate(() => [...document.querySelectorAll('button,span,p,h1,h2,strong,dd,dt')].filter(e => {
-        const r = e.getBoundingClientRect(); if (!r.width || !e.textContent.trim() || e.closest('.vh,.xl,.words,.flood')) return false;
+        const r = e.getBoundingClientRect(); if (!r.width || !e.textContent.trim() || e.closest('.vh,.words,.flood')) return false;
         return r.right > innerWidth + 1 || r.left < -4 || (e.matches('button') && e.scrollWidth > e.clientWidth + 1 && !e.querySelector('.one,.cl')) || (e.matches('.cap > .d') && e.scrollWidth > e.clientWidth + 1);
       }).map(e => e.textContent.trim().slice(0, 40)));
       assert.deepEqual(bad, [], `${name}: does not fit`);
@@ -34,7 +34,20 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     p.calls = name => p.evaluate(n => window.__log.filter(l => l[0] === n).map(l => l[1]), name);
     return p;
   };
-  const test = async (name, f) => { try { await f(); console.log(`ok   ${ui} ${name}`); } catch (e) { console.log(`FAIL ${ui} ${name}` + '\n     ' + String(e.message).slice(0, 700)); process.exitCode = 1; } };
+  const test = async (name, f) => { if (!new RegExp(process.env.ONLY ?? '').test(name)) return; try { await f(); console.log(`ok   ${ui} ${name}`); } catch (e) { console.log(`FAIL ${ui} ${name}` + '\n     ' + String(e.message).slice(0, 700)); process.exitCode = 1; } };
+
+  // the small screen of the introduction: the button comes out, talks, takes its text back, moves to another edge
+  const practise = async p => {
+    const r = await p.locator('.scr').boundingBox(), calls = (await p.calls('talk')).length, out = () => p.locator('.edge').evaluate(e => e.classList.contains('out')), did = () => p.locator('.how .did').count();
+    await p.waitForTimeout(250); await p.shot('welcome-edge'); assert.deepEqual([await out(), await did()], [false, 0]);
+    await p.mouse.move(r.x + r.width / 2, r.y + 60); await p.mouse.move(r.x + r.width / 2, r.y + r.height - 14, { steps: 5 }); await p.waitForTimeout(250); assert.deepEqual([await out(), await did()], [true, 1]); await p.shot('welcome-edge-out');
+    await p.locator('.edge .idle').click(); await p.waitForTimeout(900); await p.shot('welcome-edge-on'); await p.locator('.edge .sq').click(); await p.waitForTimeout(200); await p.shot('welcome-edge-writing');
+    await p.locator('.edge').getByText(L('4 words', '5 từ')).waitFor(); assert.equal(await did(), 2); await p.shot('welcome-edge-done');
+    await p.locator('.edge').getByText(L('Undo', 'Hoàn tác')).click(); assert.equal((await p.locator('.scr .type').textContent()).trim(), '');
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height - 20); await p.waitForTimeout(250); const b = await p.locator('.edge .idle').boundingBox(); await p.mouse.move(b.x + 20, b.y + 12); await p.mouse.down(); await p.mouse.move(r.x + r.width - 30, r.y + 120, { steps: 6 }); await p.shot('welcome-edge-held'); await p.mouse.up(); await p.waitForTimeout(250);
+    assert.equal(await p.locator('.edge').getAttribute('data-at'), 'right'); assert.equal(await did(), 3); await p.shot('welcome-edge-moved');
+    assert.equal((await p.calls('talk')).length, calls); // nothing was recorded
+  };
 
   await test('home: history rows, copy, talk', async () => {
     const p = await open(); await p.shot('home');
@@ -61,7 +74,7 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     await p.getByRole('button', { name: L('Change mic', 'Đổi micro') }).click(); await p.getByText(L('Keep recordings', 'Giữ bản ghi âm')).waitFor(); await p.close();
   });
   await test('home: a language that finished loading shows up', async () => {
-    const p = await open('index.html?first&os=android'); await p.evaluate(() => window.__TAURI__.core.invoke('set', { patch: { welcomed: true } })); await p.getByRole('button', { name: L('English, included', 'Tiếng Anh, có sẵn') }).click(); await p.getByText(L('Later', 'Để sau')).click(); await p.locator('.pick').getByText(L('English', 'Tiếng Anh')).waitFor();
+    const p = await open('index.html?first&os=android'); await p.evaluate(() => window.__TAURI__.core.invoke('set', { patch: { welcomed: true } })); await p.getByRole('button', { name: L('English, included', 'Tiếng Anh, có sẵn') }).click(); await p.getByText(L('Later', 'Để sau')).click(); await p.getByRole('button', { name: L('Start using it', 'Bắt đầu dùng') }).click(); await p.locator('.pick').getByText(L('English', 'Tiếng Anh')).waitFor();
     await p.evaluate(() => window.__TAURI__.core.invoke('langs', { what: 'add', code: 'vi' })); await p.locator('.pick').getByText(L('English, Vietnamese', 'Anh, Việt')).waitFor(); await p.close();
   });
   await test('history: search and paging', async () => {
@@ -163,6 +176,26 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     // the button at the screen edge hears of it too
     const d = await open('dock.html', { width: 400, height: 260 }); await d.evaluate(ui => window.__emit('settings', { ui }), there); await d.getByRole('button', { name: L('Bấm để nói', 'Click to talk') }).waitFor({ state: 'attached' }); await d.close();
   });
+  await test('speech: over to OpenRouter, without TinyASR, and back', async () => {
+    const p = await open(), side = name => p.getByRole('button', { name, exact: true }), here = L('On this device', 'Trên máy này'), S = () => p.evaluate(() => window.__TAURI__.core.invoke('set', { patch: {} }));
+    await p.getByRole('button', { name: L('Settings', 'Cài đặt') }).click(); await p.getByText(L('never sent anywhere', 'không gửi đi đâu')).waitFor({ state: 'attached' }); await p.getByRole('button', { name: L(/^Speech recognition/, /^Nhận dạng giọng nói/) }).click();
+    await p.getByText(L('Takes 81 MB', 'Chiếm 81 MB')).waitFor(); await p.shot('speech-here');
+    // looking at the other side sends nothing yet
+    await side('OpenRouter').click(); await p.locator('.mrow').first().waitFor(); await p.shot('speech-no-key'); assert.equal((await p.calls('set')).length, 0);
+    await p.locator('#key').fill('sk-or-test'); await p.locator('#key').blur(); await p.getByText(L('In use: Transcribe 2.5', 'Đang dùng Transcribe 2.5')).waitFor(); await p.waitForTimeout(2800); await p.shot('speech-cloud');
+    assert.deepEqual((await p.calls('set'))[0].patch, { cloud: true, stt: { model: 'f/transcribe', terms: 1000, times: true } }); assert.equal(await p.locator('#key').count(), 0);
+    await side(L('Cheapest', 'Rẻ nhất')).click(); assert.deepEqual(await p.locator('.mrow .one').allTextContents(), ['Open Ear', 'Transcribe 2.5', 'Scribe With A Very Long Name To Test Cutting', 'Ear Mini']); await p.locator('.mrow').first().click(); await p.waitForTimeout(60); assert.equal((await S()).stt.model, 'g/open');
+    // deleting asks once more
+    await p.getByRole('button', { name: L('Delete TinyASR', 'Xóa TinyASR') }).click(); assert.equal((await S()).no_local, false); await p.shot('speech-sure'); await p.locator('.k.c').click(); await p.getByText(L('freed 81 MB', 'trống thêm 81 MB')).waitFor(); assert.equal((await S()).no_local, true); await p.shot('speech-deleted');
+    await side(here).click(); await p.shot('speech-gone'); assert.equal((await S()).cloud, true);
+    await p.getByRole('button', { name: L('Download 76 MB', 'Tải 76 MB') }).click(); await p.getByText('42%').waitFor(); await p.shot('speech-loading'); await p.getByText(L('Takes 81 MB', 'Chiếm 81 MB')).waitFor(); assert.deepEqual(await S().then(s => [s.cloud, s.no_local]), [false, false]); await p.close();
+  });
+  await test('speech: what the other pages say about it', async () => {
+    const p = await open('index.html?cloud'); await p.shot('home-cloud'); await p.getByRole('button', { name: 'OpenRouter' }).click(); await p.getByText(L('by length of text', 'tính theo chữ')).first().waitFor(); await p.getByRole('button', { name: L(/^Back/, /^Quay lại/) }).click();
+    await p.evaluate(vi => window.__emit('state', { phase: 'done', text: 'a', words: 1, local: true, note: vi ? 'Không kết nối được OpenRouter.' : 'Could not reach OpenRouter.' }), ui === 'vi'); await p.getByText(L('Recognized on this device. Could not reach', 'Đã nhận dạng trên máy. Không kết nối')).waitFor();
+    await p.getByRole('button', { name: L('Settings', 'Cài đặt') }).click(); await p.getByText(L('Your recordings are sent to OpenRouter', 'Bản ghi âm được gửi tới OpenRouter')).waitFor({ state: 'attached' }); assert.equal(await p.getByText(L('never sent anywhere', 'không gửi đi đâu')).count(), 0); await p.close();
+    const q = await open('index.html?cloud&offline'); await q.getByRole('button', { name: 'OpenRouter' }).click(); await q.getByText(L('Could not get the list', 'Không tải được danh sách')).waitFor(); await q.shot('speech-offline'); await q.close();
+  });
   await test('settings: new shortcut', async () => {
     const p = await open(); await p.getByRole('button', { name: L('Settings', 'Cài đặt') }).click(); await p.getByText(L('Hold to talk', 'Giữ để nói')).waitFor(); await p.shot('settings');
     await p.getByText(L('Hold to talk', 'Giữ để nói')).click(); await p.waitForTimeout(100); assert.deepEqual((await p.calls('set'))[0].patch.binds.hold, ['F9']);
@@ -171,11 +204,21 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
   await test('first run', async () => {
     const p = await open('index.html?first'); await p.shot('welcome-lang'); if (ui === 'vi') await p.getByRole('button', { name: 'Tiếng Việt, tải 37 MB' }).click(); else { await p.getByRole('button', { name: 'Other languages' }).click(); await p.getByRole('button', { name: 'Download Russian' }).click(); }
     await p.getByText('42%').waitFor(); await p.shot('welcome-loading'); if (ui === 'en') { await p.getByRole('button', { name: 'Remove Russian' }).waitFor(); await p.getByRole('button', { name: /^Back/ }).click(); } await p.getByText(L('Say any sentence you like', 'Hôm nay trời đẹp')).waitFor(); await p.shot('welcome'); const k = await p.locator('#talk button').boundingBox();
-    await p.mouse.move(180, k.y + 90); await p.mouse.down(); await p.waitForTimeout(300); await p.shot('welcome-on'); await p.mouse.up(); await p.getByText(L('Start using it', 'Bắt đầu dùng')).waitFor(); await p.shot('welcome-done');
-    await p.getByText(L('Start using it', 'Bắt đầu dùng')).click(); await p.locator('.nav').waitFor(); assert.deepEqual((await p.calls('set'))[0].patch, { welcomed: true }); await p.close();
+    await p.mouse.move(180, k.y + 90); await p.mouse.down(); await p.waitForTimeout(300); await p.shot('welcome-on'); await p.mouse.up(); const next = p.getByRole('button', { name: L('Next', 'Tiếp'), exact: true }); await next.waitFor(); await p.shot('welcome-done'); await next.click();
+    // words land in the box, which has the cursor from the start
+    await p.locator('#field').waitFor(); await p.shot('welcome-apps'); await p.evaluate(() => window.__TAURI__.core.invoke('talk', { what: 'start' }).then(() => window.__TAURI__.core.invoke('talk', { what: 'stop' }))); await p.waitForTimeout(120);
+    assert.equal(await p.locator('#field').inputValue(), L('It’s a lovely day, let’s get some coffee.', 'Hôm nay trời đẹp, mình đi cà phê nhé.')); await p.shot('welcome-apps-done'); await next.click();
+    await practise(p); await next.click();
+    await p.locator('.pane').waitFor(); await p.shot('welcome-says'); await p.getByRole('button', { name: L(/^Back/, /^Quay lại/) }).click(); await p.locator('.desk').waitFor(); await next.click();
+    await p.getByRole('button', { name: L('Start using it', 'Bắt đầu dùng') }).click(); await p.locator('.nav').waitFor(); assert.deepEqual((await p.calls('set'))[0].patch, { welcomed: true }); await p.close();
+  });
+  await test('introduction again, from Settings', async () => {
+    const p = await open(); await p.getByRole('button', { name: L('Settings', 'Cài đặt') }).click(); await p.getByRole('button', { name: L('How to use BlitzFlow', 'Cách dùng BlitzFlow') }).click(); await p.locator('#talk').waitFor(); assert.equal(await p.locator('.way i').count(), 4); await p.shot('again');
+    await p.locator('#skip').click(); for (let i = 0; i < 2; i++) { await p.getByRole('button', { name: L('Next', 'Tiếp'), exact: true }).click(); await p.waitForTimeout(80); }
+    await p.getByRole('button', { name: L('Start using it', 'Bắt đầu dùng') }).click(); await p.getByText(L('Keep recordings', 'Giữ bản ghi âm')).waitFor(); assert.equal((await p.calls('set')).length, 0); await p.close();
   });
   await test('phone', async () => {
-    const p = await open('index.html?first&os=android', { width: 412, height: 860 }); await p.getByRole('button', { name: L('English, included', 'Tiếng Anh, có sẵn') }).click(); await p.waitForTimeout(100); await p.shot('phone-perms'); await p.evaluate(() => window.__emit('perms', { mic: true, access: true })); await p.waitForTimeout(100); await p.shot('phone-welcome'); await p.getByText(L('Skip', 'Bỏ qua')).click(); await p.locator('.nav').waitFor(); await p.shot('phone-home'); await p.close();
+    const p = await open('index.html?first&os=android', { width: 412, height: 860 }); await p.getByRole('button', { name: L('English, included', 'Tiếng Anh, có sẵn') }).click(); await p.waitForTimeout(100); await p.shot('phone-perms'); await p.evaluate(() => window.__emit('perms', { mic: true, access: true })); await p.waitForTimeout(100); await p.shot('phone-welcome'); await p.getByText(L('Skip', 'Bỏ qua')).click(); await p.locator('.desk').waitFor(); await p.shot('phone-apps'); await p.getByRole('button', { name: L('Start using it', 'Bắt đầu dùng') }).click(); await p.locator('.nav').waitFor(); await p.shot('phone-home'); await p.close();
   });
   await test('dock: every state, size follows', async () => {
     const p = await open('dock.html', { width: 400, height: 260 }); await p.evaluate(() => { document.documentElement.style.background = '#8896a8'; window.__emit('dock', { out: true, edge: 'bottom' }); }); await p.waitForTimeout(250);

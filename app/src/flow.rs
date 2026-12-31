@@ -1,6 +1,6 @@
 //! One dictation from the first sound to text in the other app. Runs the same on every system.
 use crate::{mic, os};
-use blitz_core::{asr::{self, Engine, Transcript}, hotkey::Kind, llm::{self, Client, Task, Tone}, i18n, store::{self, Item, Store}, text, tr};
+use blitz_core::{asr::{self, Engine, Transcript}, cloud, hotkey::Kind, llm::{self, Client, Task, Tone}, i18n, store::{self, Item, Store}, text, tr};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
@@ -50,7 +50,12 @@ pub fn core(data: &Path, models: &Path) -> Arc<Core> {
         // the first dictation should not wait for the model to load
         std::thread::spawn(move || {
             crate::langs::begin(&e);
-            e.engine.models(&e.first()).ok();
+            let gone = e.store().settings.no_local;
+            if gone && e.far().is_some() {
+                // an update of the app has put the files back
+                e.engine.forget().ok();
+            }
+            e.warm();
         });
         c
     })
@@ -65,8 +70,9 @@ pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// What the brain hands back: everything recorded, levelled, and its words.
-type Heard = Result<(Vec<f32>, Transcript), String>;
+/// What the brain hands back: everything recorded, levelled, its words, and why OpenRouter could not write them, if this
+/// device had to step in.
+type Heard = Result<(Vec<f32>, Transcript, Option<String>), String>;
 
 impl Core {
     pub fn store(&self) -> MutexGuard<'_, Store> {
@@ -79,6 +85,12 @@ impl Core {
             return s.settings.lang.clone();
         }
         s.settings.langs.iter().find(|l| *l != "en" && self.engine.has(l)).cloned().unwrap_or("en".into())
+    }
+    /// Loads the model the next dictation needs, unless OpenRouter does that work.
+    pub fn warm(&self) {
+        if self.far().is_none() {
+            self.engine.models(&self.first()).ok();
+        }
     }
     pub fn say(&self, name: &str, v: Value) {
         if let Some(f) = self.emit.get() {
@@ -124,6 +136,39 @@ impl Core {
             self.store().paid(store::today(), &c.model, usd).ok();
         }
         r
+    }
+    /// The speech model on OpenRouter, if the user chose one over the model on this device.
+    pub fn far(&self) -> Option<cloud::Client> {
+        let stt = { let s = self.store(); s.settings.cloud.then(|| s.settings.stt.clone())? };
+        let key = lock(&self.key).clone();
+        (!key.is_empty() && !stt.model.is_empty()).then(|| cloud::Client { base: llm_base(), key, stt })
+    }
+    /// Whether this device can recognize speech right now.
+    fn ready(&self, want: &str) -> Result<(), String> {
+        crate::langs::wait(want)?;
+        let missing = self.engine.missing();
+        if missing.is_empty() {
+            Ok(())
+        } else if self.store().settings.no_local {
+            Err(tr("There is no speech model on this device. Open Settings, Speech recognition.", "Máy này không có model nhận dạng. Mở Cài đặt, Nhận dạng giọng nói.").into())
+        } else {
+            Err(tr!("Speech files are missing: {}. Reinstall BlitzFlow.", "Thiếu file nhận dạng: {}. Cài lại BlitzFlow.", missing.join(", ")))
+        }
+    }
+    /// Speech to words, where the user wants it done. The second value says why OpenRouter could not, if this device stepped in.
+    pub fn hear(&self, audio: &[f32]) -> Result<(Transcript, Option<String>), String> {
+        let (want, langs, hot) = { let s = self.store(); (s.settings.lang.clone(), s.settings.langs.clone(), s.hot()) };
+        let mut why = None;
+        if let Some(c) = self.far() {
+            match c.transcribe(audio, &want, &langs, &hot, |usd| { self.store().paid(store::today(), &c.stt.model, usd).ok(); }) {
+                Ok(t) => return Ok((t, None)),
+                Err(e) => why = Some(e),
+            }
+        }
+        match self.ready(&want).and_then(|_| self.engine.transcribe(audio, &want, &langs, &hot)) {
+            Ok(t) => Ok((t, why)),
+            Err(e) => Err(why.unwrap_or(e)),
+        }
     }
     /// What OpenRouter itself says about the key.
     pub fn account(&self) -> Result<llm::Account, String> {
@@ -241,10 +286,17 @@ impl Core {
         let heard = brain.join().unwrap_or(Err(tr("Speech recognition failed.", "Bộ nhận dạng gặp lỗi.").into()));
         let peak = lock(&buf).iter().fold(0f32, |a, v| a.max(v.abs()));
         match heard {
-            Err(e) => self.phase(id, json!({"phase": "error", "text": e})),
-            Ok((_, t)) if t.words.is_empty() && peak < 0.012 => self.phase(id, json!({"phase": "error", "text": lost.unwrap_or(tr("No sound was heard.", "Không nghe thấy tiếng.").into()), "mic": true})),
-            Ok((audio, t)) if command => self.command(id, &to, &audio, t),
-            Ok((audio, t)) => self.finish(id, &to, &audio, t),
+            Err(e) if command || peak < 0.012 => self.phase(id, json!({"phase": "error", "text": e})),
+            Err(e) => {
+                // what was said is not lost: History can try again
+                let x = asr::level(&lock(&buf));
+                let item = self.keep(Item { app: to.app.clone(), failed: true, ..Default::default() }, &x);
+                self.say("history", json!(null));
+                self.phase(id, json!({"phase": "error", "text": tr!("{e} The recording is kept in History.", "{e} Bản ghi được giữ trong Lịch sử."), "item": item}))
+            }
+            Ok((_, t, _)) if t.words.is_empty() && peak < 0.012 => self.phase(id, json!({"phase": "error", "text": lost.unwrap_or(tr("No sound was heard.", "Không nghe thấy tiếng.").into()), "mic": true})),
+            Ok((audio, t, _)) if command => self.command(id, &to, &audio, t),
+            Ok((audio, t, why)) => self.finish(id, &to, &audio, t, why),
         }
     }
 
@@ -253,13 +305,20 @@ impl Core {
         let done = Arc::new(AtomicU64::new(0));
         let (c, d) = (self.clone(), done.clone());
         let h = std::thread::spawn(move || -> Heard {
-            let (want, langs, hot) = { let s = c.store(); (s.settings.lang.clone(), s.settings.langs.clone(), s.hot()) };
-            crate::langs::wait(&want)?;
-            let missing = c.engine.missing();
-            if !missing.is_empty() {
-                return Err(tr!("Speech files are missing: {}. Reinstall BlitzFlow.", "Thiếu file nhận dạng: {}. Cài lại BlitzFlow.", missing.join(", ")));
-            }
             let copy = |from: usize| { let b = lock(&buf); b[from.min(b.len())..].to_vec() };
+            if c.far().is_some() {
+                while d.load(SeqCst) == 0 {
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                if d.load(SeqCst) == 2 {
+                    return Ok(Default::default());
+                }
+                let x = asr::level(&copy(0));
+                let (t, why) = c.hear(&x)?;
+                return Ok((x, t, why));
+            }
+            let (want, langs, hot) = { let s = c.store(); (s.settings.lang.clone(), s.settings.langs.clone(), s.hot()) };
+            c.ready(&want)?;
             // the language needs a couple of seconds of speech to be sure
             let mut live_at = 0;
             let first = c.first();
@@ -284,7 +343,7 @@ impl Core {
             if d.load(SeqCst) == 1 && lock(&buf).len() < SR * 5 / 2 {
                 let x = asr::level(&copy(0));
                 let t = c.engine.transcribe(&x, &want, &langs, &hot)?;
-                return Ok((x, t));
+                return Ok((x, t, None));
             }
             let mut all = copy(0);
             let g = asr::gain(&all);
@@ -309,7 +368,7 @@ impl Core {
                 std::thread::sleep(Duration::from_millis(120));
             }
             let t = dec.finish(&all);
-            Ok((all, t))
+            Ok((all, t, None))
         });
         (done, h)
     }
@@ -353,7 +412,7 @@ impl Core {
         id
     }
 
-    fn finish(&self, id: u64, to: &os::Target, audio: &[f32], t: Transcript) {
+    fn finish(&self, id: u64, to: &os::Target, audio: &[f32], t: Transcript, far: Option<String>) {
         let (text, ai, why) = self.polish(&t, &to.app);
         let base = Item { app: to.app.clone(), words: t.words, lang: t.lang, ..Default::default() };
         if text.is_empty() {
@@ -361,11 +420,13 @@ impl Core {
             self.say("history", json!(null));
             return self.phase(id, json!({"phase": "error", "text": tr("Couldn’t make that out.", "Chưa nghe ra đoạn này."), "item": item}));
         }
-        self.deliver(id, to, text, ai, why, base, audio)
+        let local = far.is_some();
+        self.deliver(id, to, text, ai, far.or(why), local, base, audio)
     }
 
+    /// `why`: what OpenRouter could not do. `local`: that was the speech, not the rewriting.
     #[allow(clippy::too_many_arguments)]
-    fn deliver(&self, id: u64, to: &os::Target, text: String, ai: bool, why: Option<String>, base: Item, audio: &[f32]) {
+    fn deliver(&self, id: u64, to: &os::Target, text: String, ai: bool, why: Option<String>, local: bool, base: Item, audio: &[f32]) {
         let how = if to.own { os::Paste::Done } else { os::paste(&text, to) };
         let loose = how != os::Paste::Done;
         let words = text.split_whitespace().count();
@@ -375,7 +436,7 @@ impl Core {
             // spoken inside BlitzFlow itself: its own page puts the text where the cursor is
             self.say("insert", json!(text));
         }
-        let mut v = json!({"phase": if loose { "loose" } else { "done" }, "item": item, "text": text, "words": words, "app": to.app, "ai": ai, "note": why, "own": to.own});
+        let mut v = json!({"phase": if loose { "loose" } else { "done" }, "item": item, "text": text, "words": words, "app": to.app, "ai": ai, "note": why, "local": local, "own": to.own});
         if loose {
             v["why"] = match how {
                 os::Paste::Moved => tr("You switched to another app", "Bạn đã chuyển sang app khác"),
@@ -398,7 +459,7 @@ impl Core {
     fn rewrite(&self, id: u64, to: &os::Target, task: &Task, picked: &str, base: Item, audio: &[f32]) {
         let hot = self.store().hot();
         match self.ask_ai(task, picked, &hot, Duration::from_secs(30)) {
-            Ok(x) => self.deliver(id, to, x, true, None, base, audio),
+            Ok(x) => self.deliver(id, to, x, true, None, false, base, audio),
             Err(e) => self.phase(id, json!({"phase": "error", "text": e})),
         }
     }
@@ -439,13 +500,13 @@ impl Core {
 
     /// Runs recognition again on a kept recording.
     pub fn retry(&self, item: u64) -> Result<(), String> {
-        let (p, app, want, langs, hot, failed) = {
+        let (p, app, failed) = {
             let s = self.store();
             let i = s.history.iter().find(|i| i.id == item).ok_or(tr("This text is no longer here.", "Không còn câu này."))?;
-            (s.audio(item), i.app.clone(), s.settings.lang.clone(), s.settings.langs.clone(), s.hot(), i.failed)
+            (s.audio(item), i.app.clone(), i.failed)
         };
         let x = asr::level(&blitz_core::wav::read(&p).map_err(|_| tr("The recording is no longer here.", "Bản ghi âm không còn."))?);
-        let t = self.engine.transcribe(&x, &want, &langs, &hot)?;
+        let (t, far) = self.hear(&x)?;
         let (text, ai, why) = self.polish(&t, &app);
         if text.is_empty() {
             return Err(tr("Still couldn’t make it out. Try again closer to the microphone.", "Vẫn chưa nghe ra. Thử nói lại gần micro hơn.").into());
@@ -456,7 +517,7 @@ impl Core {
             i.loose |= failed;
         }).map_err(|e| e.to_string())?;
         self.say("history", json!(null));
-        why.map_or(Ok(()), Err)
+        far.map(|e| tr!("Recognized on this device. {e}", "Đã nhận dạng trên máy. {e}")).or(why).map_or(Ok(()), Err)
     }
 }
 

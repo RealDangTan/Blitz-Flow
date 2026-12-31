@@ -22,6 +22,14 @@ fn header(bytes: u32) -> [u8; 44] {
     h
 }
 
+fn pcm(s: &f32) -> [u8; 2] {
+    ((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()
+}
+/// A whole file in memory.
+pub fn bytes(x: &[f32]) -> Vec<u8> {
+    header(x.len() as u32 * 2).into_iter().chain(x.iter().flat_map(pcm)).collect()
+}
+
 /// Writes as audio arrives. The header is refreshed every few seconds, so a crash loses little of a long meeting.
 pub struct Writer {
     f: BufWriter<File>,
@@ -37,7 +45,7 @@ impl Writer {
     }
     pub fn push(&mut self, x: &[f32]) -> io::Result<()> {
         for s in x {
-            self.f.write_all(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())?;
+            self.f.write_all(&pcm(s))?;
         }
         let n = x.len() as u32 * 2;
         self.bytes += n;
@@ -148,6 +156,7 @@ mod tests {
         let y = read(&p).unwrap();
         assert_eq!(x.len(), y.len());
         assert!(x.iter().zip(&y).all(|(a, b)| (a - b).abs() < 1e-3));
+        assert_eq!(std::fs::read(&p).unwrap(), bytes(&x));
         std::fs::write(&p, b"RIFFxxxxWAVEdata\xff\xff\xff\xffab").unwrap();
         assert!(read(&p).unwrap().len() <= 1);
         std::fs::write(&p, b"nope").unwrap();

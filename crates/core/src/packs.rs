@@ -57,6 +57,14 @@ pub const PACKS: &[Pack] = &[
     Pack { file: "zh", size: 37248428, sha256: "533cd1ccf30fc6f4e0308dfa81f80f0323bacc51a927c1850a24e7a8e176bb59", langs: &["zh"] },
 ];
 
+/// What every language needs besides its own pack: the file, the size of its download, and its hash.
+#[rustfmt::skip]
+pub const SHARED: [(&str, u64, &str); 3] = [
+    ("silero_vad.onnx", 1936861, "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"),
+    ("tinylid.bin", 3877996, "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876"),
+    ("tinypar.tpar", 714826, "cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50"),
+];
+
 impl Pack {
     pub fn name(&self) -> String {
         format!("{}.tzf", self.file)
@@ -67,11 +75,11 @@ pub fn of(lang: &str) -> Option<&'static Pack> {
     PACKS.iter().find(|p| p.langs.contains(&lang))
 }
 
-/// Downloads a pack into `dir`; it only appears there whole and checked.
-pub fn fetch(p: &Pack, dir: &Path, tell: impl FnMut(u8)) -> Result<(), String> {
-    let gz = dir.join(format!("{}.gz", p.name()));
-    let f = Found { version: String::new(), page: String::new(), url: format!("{FROM}/{}.gz", p.name()), size: p.size, sha256: p.sha256.into() };
-    let r = update::fetch(&f, &gz, tell).and_then(|_| unpack(&gz, &dir.join(p.name())).map_err(|e| tr!("Could not save the language ({e}).", "Không lưu được ngôn ngữ ({e}).")));
+/// Downloads a file into `dir`; it only appears there whole and checked.
+pub fn fetch(name: &str, size: u64, sha256: &str, dir: &Path, tell: impl FnMut(u8)) -> Result<(), String> {
+    let gz = dir.join(format!("{name}.gz"));
+    let f = Found { version: String::new(), page: String::new(), url: format!("{FROM}/{name}.gz"), size, sha256: sha256.into() };
+    let r = update::fetch(&f, &gz, tell).and_then(|_| unpack(&gz, &dir.join(name)).map_err(|e| tr!("Could not save the language ({e}).", "Không lưu được ngôn ngữ ({e}).")));
     std::fs::remove_file(&gz).ok();
     r
 }
@@ -102,7 +110,7 @@ mod tests {
         all.dedup();
         assert_eq!(all.len(), n);
         assert_eq!((of("en").unwrap().file, of("vi").unwrap().file), (BASE, "vi"));
-        assert!(of("xx").is_none() && PACKS.iter().all(|p| p.sha256.len() == 64));
+        assert!(of("xx").is_none() && PACKS.iter().map(|p| p.sha256).chain(SHARED.map(|s| s.2)).all(|h| h.len() == 64));
     }
     #[test]
     fn a_broken_archive_leaves_nothing() {

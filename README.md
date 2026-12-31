@@ -17,7 +17,7 @@
 
 </div>
 
-BlitzFlow lets you talk instead of type. Put the cursor in any text box, hold a key (`Caps Lock` on Windows), speak, and let go. Your words appear right there, with the "ums" gone. Speech is recognized on your own computer or phone, so it works offline and your recordings never leave the device.
+BlitzFlow lets you talk instead of type. Put the cursor in any text box, hold a key (`Caps Lock` on Windows), speak, and let go. Your words appear right there, with the "ums" gone. Speech is recognized on your own computer or phone, so it works offline and your recordings stay on the device.
 
 **[Get it free for Windows, Android, macOS and Linux](#download)**
 
@@ -205,6 +205,10 @@ On Windows, select text in any app and press <code>Alt 1</code> to polish it, <c
 - **No surprise bills.** The AI cost screen shows what you spent today, this month and on each model.
 - **Edit by voice.** Select some text, hold `Ctrl Win Alt` and say what to change.
 
+### Larger speech models, if you prefer them
+
+Coming in the next version: under Settings, Speech recognition, you can let a model on OpenRouter turn your speech into text, billed to your own key. The list shows what an hour of speech costs. TinyASR then only steps in when OpenRouter can't be reached, and on Windows and Android you can delete it to free the space. Your recordings, meetings included, are sent to OpenRouter for as long as this is on.
+
 ## On your phone
 
 <img src="docs/anh/phones.webp" alt="BlitzFlow on Android: today's history, the listening screen and statistics" width="100%">
@@ -233,13 +237,13 @@ On Windows, a single press of `Caps Lock` still switches capitals on and off. Wh
 
 ## Privacy
 
-| Your data | Normally | With AI on |
-|---|---|---|
-| Your voice and recordings | Stay on your device, deleted after 7 days (you can change this) | Still stay on your device |
-| The recognized text | Stays on your device until you delete it, or for as long as you choose | Sent to OpenRouter for rewriting |
-| Your OpenRouter key | Not needed | Encrypted with your Windows account. On other systems, an unencrypted file in the app's private folder |
+| Your data | Normally | With AI on | With speech recognition through OpenRouter |
+|---|---|---|---|
+| Your voice and recordings | Stay on your device, deleted after 7 days (you can change this) | Still stay on your device | Sent to OpenRouter and the company that runs the model you chose |
+| The recognized text | Stays on your device until you delete it, or for as long as you choose | Sent to OpenRouter for rewriting | Comes back from OpenRouter |
+| Your OpenRouter key | Not needed | Encrypted with your Windows account. On other systems, an unencrypted file in the app's private folder | The same |
 
-BlitzFlow goes online to download languages, to check for updates and, if you turn it on, to use AI. There is no account, and it sends no information about you.
+BlitzFlow goes online to download languages, to check for updates and, if you turn them on, to use AI or speech recognition through OpenRouter. There is no account, and it sends no information about you.
 
 ## Updates
 

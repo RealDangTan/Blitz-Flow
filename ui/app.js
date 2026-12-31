@@ -1,10 +1,12 @@
 import { call, on, h, icon, mark, clock, num, dec, count, tr, speak } from './lib.js';
+import { face, wave } from './face.js';
 
 const root = document.getElementById('app');
 let B, S;                       // what the app told us at start; its settings
 let page = { name: 'home' };
 let talk = { phase: 'idle' }, began = 0, words = [], pressed = false;
-let models = null, sort = 'value';
+let models = null, voices = null; // from OpenRouter: for rewriting, and for speech
+const sorted = { ai: 'value', speech: 'popular' };
 const mobile = () => B.os === 'android';
 const uid = () => Date.now();
 
@@ -159,7 +161,7 @@ function entry(i) {
   } }, tr('Try again', 'Thử lại'));
   return h('li', { class: 'it' },
     h('button', { class: 'o', onclick: () => go('item', { id: i.id, back: page }) },
-      h('span', { class: 'cl' }, i.failed ? tr('Couldn’t make this out', 'Chưa nghe ra đoạn này') : i.text),
+      h('span', { class: 'cl' }, i.failed ? tr('Not turned into text yet', 'Chưa viết ra chữ được') : i.text),
       h('span', { class: 'meta' }, w.time, i.app && ` · ${i.app}`, i.failed && ` · ${long(i.secs)}`, i.ai && ' · AI', i.loose && [' · ', h('b', {}, tr('not pasted', 'chưa dán'))])),
     i.failed ? retry : copyButton(i.text, i.id));
 }
@@ -195,7 +197,7 @@ function light() {
   if (l) l.textContent = on ? talk.free ? tr('Press to finish', 'Bấm để xong') : tr('Let go to finish', 'Thả để xong') : busy ? tr('Writing…', 'Đang viết…') : tr('Hold to talk', 'Giữ để nói');
   const w = document.getElementById('words');
   if (w) w.replaceChildren(words.length ? h('p', { class: 'd' }, words.map(x => h('span', { style: `font-stretch:${Math.round(66 + x.v * 56)}%;font-weight:${Math.round(380 + x.v * 480)}` }, x.t)))
-    : h('p', { class: 'wait' }, tr('Just talk. Your words will appear here.', 'Cứ nói tự nhiên, chữ sẽ hiện ở đây.')));
+    : h('p', { class: 'wait' }, S.cloud ? tr('Just talk. Your words appear when you finish.', 'Cứ nói tự nhiên, nói xong chữ sẽ hiện.') : tr('Just talk. Your words will appear here.', 'Cứ nói tự nhiên, chữ sẽ hiện ở đây.')));
 }
 const flood = () => h('div', { class: 'flood win lit', 'aria-live': 'polite' },
   h('div', { class: 'bar', style: 'padding-right:20px;gap:9px;font-weight:650' }, mark(20, '#0B2E27', true), h('span', { style: 'flex:1' }, tr('Listening', 'Đang nghe')), h('span', { id: 'time', style: 'font-variant-numeric:tabular-nums' }, '0:00')),
@@ -219,7 +221,7 @@ const pages = {
         : h('div', { class: 'grow' }, h('div', { class: 'empty' }, h('p', { class: 'h' }, tr('Nothing here yet', 'Chưa có câu nào')), h('p', { class: 'sub', style: 'font-size:16px;line-height:22px' }, mobile() ? tr('Tap a text box in any app and the BlitzFlow button appears. Tap the button to talk.', 'Chạm vào ô gõ chữ ở app bất kỳ, nút BlitzFlow sẽ hiện ra. Chạm nút để nói.') : tr(`Put the cursor where you want to type, hold ${combo('hold')} and talk.`, `Đặt con trỏ vào ô cần gõ, giữ ${combo('hold')} rồi nói.`))))),
       h('div', { style: 'flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 20px' },
         pick('globe', { ...listen(), more: tr('Add a language…', 'Thêm ngôn ngữ…') }, S.lang, v => v === 'more' ? go('langs', { from: 'home' }) : set({ lang: v }).then(again), tr('Language', 'Ngôn ngữ')),
-        S.ai ? h('button', { class: 'link', onclick: () => go('write', { tab: 'ai' }) }, icon('write', 17), tr('AI is on', 'AI đang bật')) : h('span', { class: 'sub' }, tr('On your device', 'Chạy trên máy'))),
+        S.ai ? h('button', { class: 'link', onclick: () => go('write', { tab: 'ai' }) }, icon('write', 17), tr('AI is on', 'AI đang bật')) : S.cloud ? h('button', { class: 'link', onclick: () => go('speech', { from: 'home' }) }, icon('cloud', 17), 'OpenRouter') : h('span', { class: 'sub' }, tr('On your device', 'Chạy trên máy'))),
       flood(), talkKey(), nav()];
   },
 
@@ -303,7 +305,7 @@ const pages = {
           return h('li', { style: 'border-top:1px solid var(--ln)' }, h('button', { class: 'o', style: 'width:100%;display:flex;align-items:center;gap:14px;padding:12px 0;border:0;background:none;font:inherit;color:var(--fg);text-align:left;cursor:pointer', onclick: () => go('meet', { id: x.id }) },
             h('span', { style: 'flex:1;min-width:0' }, h('span', { class: 'one', style: 'display:block;font-size:17px;line-height:22px;font-weight:650' }, called(x)), h('span', { class: 'sub', style: 'display:block' }, x.busy ? tr('Transcribing', 'Đang viết ra chữ') : `${w.day} · ${long(x.secs)}`)),
             h('span', { class: 'wv', 'aria-hidden': 'true', style: 'width:88px;height:36px;margin-right:6px' }, x.me.map((a, n) => [a, x.them[n]]).filter((_, n) => n % 3 === 0).map(([a, b]) => h('i', { style: `width:4px;border-radius:2px;height:${Math.round(4 + Math.max(a, b) / top * 30)}px;background:${a > b ? '#F3F6EC' : '#4FAE92'}` })))));
-        }), !m.list.length && h('li', { class: 'sub', style: 'font-size:16px;line-height:22px' }, mobile() ? tr('Keep the phone close to whoever is speaking. Android only allows the microphone.', 'Đặt điện thoại gần người nói. Android chỉ cho ghi qua micro.') : tr('Press when the meeting starts. Afterwards, BlitzFlow writes down who said what, right on your device.', 'Bấm khi bắt đầu họp. Xong, BlitzFlow viết lại ai nói gì ngay trên máy.')))), nav()];
+        }), !m.list.length && h('li', { class: 'sub', style: 'font-size:16px;line-height:22px' }, mobile() ? tr('Keep the phone close to whoever is speaking. Android only allows the microphone.', 'Đặt điện thoại gần người nói. Android chỉ cho ghi qua micro.') : S.cloud ? tr('Press when the meeting starts. Afterwards, the recording is sent to OpenRouter to write down who said what.', 'Bấm khi bắt đầu họp. Xong, bản ghi được gửi tới OpenRouter để viết lại ai nói gì.') : tr('Press when the meeting starts. Afterwards, BlitzFlow writes down who said what, right on your device.', 'Bấm khi bắt đầu họp. Xong, BlitzFlow viết lại ai nói gì ngay trên máy.')))), nav()];
     }
     const area = h('textarea', { class: 'paper sel', id: 'draft', 'aria-label': tr('New note', 'Ghi chú mới'), placeholder: mobile() ? tr('Type a note', 'Gõ ghi chú') : tr(`Type, or hold ${combo('hold')} to talk`, `Gõ, hoặc giữ ${combo('hold')} để nói`), style: 'height:92px;font-size:23px;line-height:30px', value: page.text ?? localStorage.draft ?? '', oninput: () => { if (!page.edit) localStorage.draft = area.value; } });
     const keep = list => { B.notes = list; return run('put', { what: 'notes', list }); };
@@ -438,13 +440,15 @@ const pages = {
       fresh() && upRow(), mobile() ? perms() : [board, hint, rows],
       !mobile() && choose(tr('Microphone', 'Micro'), [['', tr('System default', 'Theo máy')], ...mics.map(m => [m, m])], S.mic, v => set({ mic: v })),
       h('button', { class: 'row go', onclick: () => go('langs') }, h('span', { class: 't' }, tr('Spoken languages', 'Ngôn ngữ')), h('span', { class: 'sub one', style: 'max-width:180px' }, S.langs.map(named).join(', ')), icon('next', 18)),
+      h('button', { class: 'row go', onclick: () => go('speech') }, h('span', { class: 't' }, tr('Speech recognition', 'Nhận dạng giọng nói')), h('span', { class: 'sub one', style: 'max-width:180px' }, S.cloud ? 'OpenRouter' : tr('On this device', 'Trên máy này')), icon('next', 18)),
+      h('button', { class: 'row go', onclick: () => go('welcome', { again: true }) }, h('span', { class: 't' }, tr('How to use BlitzFlow', 'Cách dùng BlitzFlow')), icon('next', 18)),
       choose(tr('App language', 'Giao diện'), [['en', 'English'], ['vi', 'Tiếng Việt']], S.ui, v => set({ ui: v }).then(again)),
       B.key && costRow('settings'),
       !mobile() && toggle(tr('Button at the screen edge', 'Nút ở cạnh màn hình'), S.show_dock, v => set({ show_dock: v }), tr('Move the pointer to the edge and it slides out. Drag it to another edge.', 'Đưa chuột sát cạnh để nút trượt ra. Kéo nút để đổi cạnh.')),
       toggle(tr('Automatic updates', 'Tự cập nhật'), S.auto_update, v => set({ auto_update: v }), B.os === 'windows' ? tr('Downloads in the background, installs while you are away.', 'Tải ngầm và cài khi bạn không dùng máy.') : tr('Looks for new versions and tells you here.', 'Tự xem có bản mới và báo ở đây.')),
       !mobile() && toggle(tr('Start with the computer', 'Mở cùng máy'), S.autostart, async (v, e) => { if (!await set({ autostart: v })) e.checked = !v; }),
       choose(tr('Keep recordings', 'Giữ bản ghi âm'), days, String(S.audio_days), v => set({ audio_days: +v })), choose(tr('Keep text', 'Giữ chữ'), texts, String(S.text_days), v => set({ text_days: +v })),
-      !fresh() && upRow(), h('p', { class: 'sub', style: 'border-top:1px solid var(--ln);padding-top:12px' }, tr('Speech is recognized right on your device and is never sent anywhere.', 'Tiếng nói được nhận dạng ngay trên máy, không gửi đi đâu.')))];
+      !fresh() && upRow(), h('p', { class: 'sub', style: 'border-top:1px solid var(--ln);padding-top:12px' }, S.cloud ? tr('Your recordings are sent to OpenRouter to be turned into text.', 'Bản ghi âm được gửi tới OpenRouter để viết ra chữ.') : tr('Speech is recognized right on your device and is never sent anywhere.', 'Tiếng nói được nhận dạng ngay trên máy, không gửi đi đâu.')))];
   },
 
   async cost() {
@@ -454,12 +458,46 @@ const pages = {
     const show = a => { big.textContent = money(a.month); facts.replaceChildren(fact(tr('Today', 'Hôm nay'), money(a.today)), fact(tr('All time', 'Từ trước tới nay'), money(a.total)), ...a.left == null ? [] : [fact(tr('Limit left', 'Hạn mức còn lại'), money(a.left))]); };
     show(bill);
     if (B.key) quiet(account(true).then(a => { show(a); const at = new Date(Date.UTC(2026, 0, 1)).getHours(); wait.textContent = tr(`What OpenRouter charged this key, also from other apps. A new day starts at ${at}:00.`, `OpenRouter tính cho khóa này, kể cả khi bạn dùng khóa ở app khác. Ngày mới bắt đầu lúc ${at} giờ.`); }, e => { wait.textContent = tr(`${e} This is BlitzFlow’s own count.`, `${e} Đây là số app tự đếm.`); }));
-    const name = id => models?.find(m => m.id === id)?.name ?? id.split('/').pop();
+    const name = id => (models ?? []).concat(voices ?? []).find(m => m.id === id)?.name ?? id.split('/').pop();
     return [bar(() => go(...page.from === 'settings' ? ['settings'] : ['write', { tab: 'ai' }]), tr('AI cost', 'Chi phí AI')), h('div', { class: 'pg grow', style: 'display:block;padding-top:10px;padding-bottom:20px' },
       big, h('p', { style: 'margin-top:4px;font-size:18px;line-height:24px;font-weight:500' }, tr('this month', 'tháng này')), wait, facts,
       h('h2', { class: 'h2', style: 'margin:22px 0 8px' }, tr('By model', 'Theo model')),
       bill.models.map(([id, s]) => h('div', { class: 'row' }, h('span', { class: 't' }, h('span', { class: 'one', style: 'display:block' }, name(id)), h('span', { class: 'sub' }, tr(s.calls === 1 ? '1 use' : `${num(s.calls)} uses`, `${num(s.calls)} lần`))), h('strong', { class: 'usd' }, money(s.usd)))),
       h('p', { class: 'sub', style: 'border-top:1px solid var(--ln);padding-top:12px' }, bill.models.length ? tr('Only counts what BlitzFlow used since version 0.1.4. Answers that came too late may still be charged without showing up here.', 'Chỉ đếm các lần dùng trong BlitzFlow từ bản 0.1.4. Câu AI trả lời quá chậm có thể vẫn bị tính tiền mà không có ở đây.') : tr('Nothing yet. Every use of AI since version 0.1.4 shows up here.', 'Chưa có lần nào. App đếm từ bản 0.1.4, mỗi lần dùng AI sẽ hiện ở đây.')))];
+  },
+
+  /** Where speech becomes text: on this device, or through OpenRouter. */
+  async speech() {
+    tongues = await call('langs', { what: 'state', code: '' });
+    page.langs = ended => { if (ended) go('speech', { from: page.from }); else { const p = document.querySelector('progress.wide'); if (p) { p.value = tongues.pct; p.previousSibling.textContent = coming(); } } };
+    const side = page.side ?? (S.cloud ? 'cloud' : 'here'), size = `${Math.round(tongues.local / 1e6)} MB`, can = ['windows', 'android'].includes(B.os), text = t => h('p', { style: 'margin:0 0 16px;font-size:16px;line-height:23px;text-wrap:pretty' }, t);
+    const coming = () => tr(`Downloading TinyASR, ${tongues.pct}%`, `Đang tải TinyASR, ${tongues.pct}%`), tiny = (sub, button) => h('div', { class: 'row', style: 'border-bottom:1px solid var(--ln)' }, h('span', { class: 't' }, 'TinyASR', h('span', { class: 'sub' }, sub)), button);
+    const mb = n => `${Math.round(n / 1e6)} MB`, back = async () => { try { tongues = await call('langs', { what: 'restore', code: '' }); } catch (e) { return fail(e); } go('speech', { from: page.from, side: 'here' }); };
+    // looking at the other side changes nothing while a key or a download is still needed
+    const turn = async v => {
+      if (v === 'cloud' && B.key && !S.cloud && !await cloudOn()) return;
+      if (v === 'here' && S.cloud && !S.no_local && !await set({ cloud: false })) return;
+      go('speech', { from: page.from, side: v });
+    };
+    const busy = tongues.loading === '*' && [h('p', { role: 'status', style: 'margin-bottom:12px;font-size:18px;font-weight:600' }, coming()), h('progress', { class: 'wide', max: 100, value: tongues.pct, 'aria-label': tr('Downloading', 'Đang tải') }), text(B.key ? tr('OpenRouter keeps doing the work until the download ends.', 'OpenRouter vẫn làm việc cho tới khi tải xong.') : tr('You can talk as soon as the download ends.', 'Tải xong là nói được ngay.'))];
+    const here = () => [busy || text(tr('TinyASR turns your speech into text right on this device. It is free, works offline, and nothing is sent anywhere.', 'TinyASR viết lời nói ra chữ ngay trên máy này. Miễn phí, không cần mạng, không gửi gì đi đâu.')),
+      !busy && (S.no_local ? tiny(tr('You deleted it from this device.', 'Bạn đã xóa khỏi máy này.'), h('button', { class: 'k s2', style: 'height:42px;margin-bottom:4px;flex:none', disabled: !!tongues.loading, onclick: back }, icon('down'), tr(`Download ${mb(tongues.back)}`, `Tải ${mb(tongues.back)}`)))
+        : tiny(tr(`Takes ${size}.`, `Chiếm ${size}.`) + (can ? tr(' To delete it, switch to OpenRouter first.', ' Muốn xóa thì chuyển sang OpenRouter trước.') : '')))];
+    const cloud = () => [busy, text(tr('Larger models, for a price. Everything you record, meetings included, is sent to OpenRouter and the company that runs the model.', 'Model lớn hơn, có tính tiền. Mọi thứ bạn ghi, kể cả cuộc họp, được gửi tới OpenRouter và công ty chạy model.')),
+      !B.key && [keyBox(async () => { if (await cloudOn()) go('speech', { from: page.from }); else again(); }), h('p', { class: 'sub', style: 'margin:10px 0 16px' }, tr('Paste your key to switch. You can create one at openrouter.ai/keys.', 'Dán khóa để chuyển sang. Tạo khóa ở openrouter.ai/keys.'))],
+      S.cloud && !busy && (S.no_local ? tiny(tr('Deleted. If OpenRouter can’t be reached, the recording is kept so you can try again.', 'Đã xóa. Khi không kết nối được OpenRouter, bản ghi được giữ lại để thử lại.')) : tiny(tr(`Steps in when OpenRouter can’t be reached. Takes ${size}.`, `Làm thay khi không kết nối được OpenRouter. Chiếm ${size}.`), can && sure(h('button', { class: 'k g s2', style: 'height:42px;margin-bottom:4px;flex:none', 'aria-label': tr('Delete TinyASR', 'Xóa TinyASR') }, icon('trash'), tr('Delete', 'Xóa')), async () => {
+        try { await call('langs', { what: 'forget', code: '' }); toast(tr(`Deleted TinyASR and freed ${size}.`, `Đã xóa TinyASR, trống thêm ${size}.`)); } catch (e) { fail(e); }
+        again();
+      }))),
+      chooser('speech', {
+        load: async () => voices ??= await call('speech_models'), now: () => S.stt.model, take: m => set({ stt: { model: m.id, terms: m.terms, times: m.times } }),
+        sorts: [['popular', tr('Most used', 'Dùng nhiều')], ['cheap', tr('Cheapest', 'Rẻ nhất')], ['new', tr('Newest', 'Mới nhất')]],
+        order: (l, by) => by === 'popular' ? l : [...l].sort((a, b) => by === 'new' ? b.made - a.made : (a.hour ?? 1e9) - (b.hour ?? 1e9)),
+        cells: (m, on) => [h('span', { class: 'n' }, h('span', { class: 'one', style: 'display:block;font-size:16px;line-height:21px;font-weight:600' }, m.name), h('span', { class: 'sub' }, on ? h('b', {}, tr('In use', 'Đang dùng')) : m.id.split('/')[0], m.best && tr(' · suggested', ' · nên dùng'))), h('span', { class: m.hour == null ? 'sub' : 'usd', style: 'margin:0' }, m.hour == null ? tr('by length of text', 'tính theo chữ') : m.hour ? usd(m.hour) : 'Free')],
+        head: ['Model', tr('Price for an hour of speech', 'Giá một giờ nói')],
+      })];
+    return [bar(() => go(page.from ?? 'settings'), tr('Speech recognition', 'Nhận dạng giọng nói')), h('div', { style: 'flex:none;padding:0 20px 4px' }, segs([['here', tr('On this device', 'Trên máy này')], ['cloud', 'OpenRouter']], side, turn)),
+      h('div', { class: 'pg grow', style: 'display:block;padding-top:16px;padding-bottom:20px' }, side === 'here' ? here() : cloud())];
   },
 
   async langs() {
@@ -468,7 +506,7 @@ const pages = {
     const row = l => h('li', { class: 'row', style: 'min-height:54px', 'data-code': l.code }, h('span', { class: 't' }, tongue(l.code)),
       tongues.loading === l.code ? [h('span', { class: 'sub' }, `${tongues.pct}%`), h('progress', { max: 100, value: tongues.pct, 'aria-label': tr('Downloading ', 'Đang tải ') + tongue(l.code) })]
         : l.on ? tongues.all.filter(x => x.on).length > 1 && sure(h('button', { class: 'k s g', style: 'height:36px;margin-bottom:4px;padding:0 12px;flex:none', 'aria-label': tr('Remove ', 'Bỏ ') + tongue(l.code) }, icon('trash')), async () => { try { tongues = await call('langs', { what: 'drop', code: l.code }); show(); } catch (e) { fail(e); } })
-          : [h('span', { class: 'sub' }, l.size ? mb(l.size) : tr('Included', 'Có sẵn')), h('button', { class: 'k s g', style: 'height:36px;margin-bottom:4px;padding:0 14px;flex:none', disabled: !!tongues.loading, 'aria-label': (l.size ? tr('Download ', 'Tải ') : tr('Add ', 'Thêm ')) + tongue(l.code), onclick: () => add(l.code) }, l.size ? tr('Download', 'Tải') : tr('Add', 'Thêm'))]);
+          : [h('span', { class: 'sub' }, l.size ? mb(l.size) : !S.no_local && tr('Included', 'Có sẵn')), h('button', { class: 'k s g', style: 'height:36px;margin-bottom:4px;padding:0 14px;flex:none', disabled: !!tongues.loading, 'aria-label': (l.size ? tr('Download ', 'Tải ') : tr('Add ', 'Thêm ')) + tongue(l.code), onclick: () => add(l.code) }, l.size ? tr('Download', 'Tải') : tr('Add', 'Thêm'))]);
     const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
     const show = () => {
       const top = list.scrollTop, q = plain(page.q ?? ''), hit = tongues.all.filter(l => plain(tongue(l.code)).includes(q)), order = Object.keys(NAMES);
@@ -479,14 +517,22 @@ const pages = {
       list.scrollTop = top;
     };
     page.langs = show; show();
-    return [bar(() => go(page.from ?? 'settings', page.from === 'welcome' && S.langs.length > 1 ? { told: true } : {}), tr('Spoken languages', 'Ngôn ngữ')), h('div', { class: 'pg' },
+    return [bar(() => go(page.from ?? 'settings', page.from === 'welcome' && S.langs.length > 1 ? { step: 'try' } : {}), tr('Spoken languages', 'Ngôn ngữ')), h('div', { class: 'pg' },
       h('input', { class: 'in', type: 'search', id: 'find', style: 'height:46px;flex:none;margin-top:4px', placeholder: tr('Find a language', 'Tìm ngôn ngữ'), 'aria-label': tr('Find a language', 'Tìm ngôn ngữ'), value: page.q ?? '', oninput: e => { page.q = e.target.value; show(); } }), list)];
   },
 
+  /** The introduction: at the first start, and again from Settings. */
   async welcome() {
-    if (!page.told) {
+    const all = [...page.again ? [] : ['lang'], 'try', 'apps', ...mobile() ? [] : ['edge', 'says']], n = Math.max(0, all.indexOf(page.step)), step = all[n];
+    const to = i => go('welcome', { again: page.again, step: all[i] }), end = async () => { if (page.again) return go('settings'); await set({ welcomed: true }); go('home'); }, last = n === all.length - 1, next = () => last ? end() : to(n + 1);
+    const top = bar(n ? () => to(n - 1) : page.again && (() => go('settings')), tr('How to use it', 'Cách dùng'), h('span', { class: 'way', role: 'img', 'aria-label': tr(`Step ${n + 1} of ${all.length}`, `Bước ${n + 1} trên ${all.length}`) }, all.map((_, i) => h('i', { class: i === n ? 'mk1 hi' : 'mk1' }))));
+    const more = h('button', { class: 'k', style: 'flex:none;height:58px;margin-top:auto;font-size:18px', onclick: next }, last ? tr('Start using it', 'Bắt đầu dùng') : tr('Next', 'Tiếp'));
+    const key = () => h('kbd', { class: 'k s' }, combo('hold')), steps = list => h('ol', { class: 'how' }, list.map((t, i) => h('li', {}, h('span', { class: 'no' }, String(i + 1)), h('span', {}, t))));
+    const guide = (...kids) => [top, h('div', { class: 'pg', style: 'gap:18px;padding:12px 20px 26px' }, kids, more)];
+
+    if (step === 'lang') {
       tongues = await call('langs', { what: 'state', code: '' });
-      const vi = tongues.all.find(l => l.code === 'vi'), next = () => go('welcome', { told: true }), box = h('div', { style: 'margin-top:auto;display:flex;flex-direction:column;gap:12px' });
+      const vi = tongues.all.find(l => l.code === 'vi'), box = h('div', { style: 'margin-top:auto;display:flex;flex-direction:column;gap:12px' });
       const show = ended => {
         if (ended && !tongues.error) return next();
         const busy = tongues.loading;
@@ -497,18 +543,100 @@ const pages = {
           h('button', { class: tr('k g', 'link'), style: tr('height:62px', 'align-self:center;height:44px'), onclick: () => go('langs', { from: 'welcome' }) }, tr('Other languages', 'Ngôn ngữ khác'))]);
       };
       page.langs = show; show();
-      return [bar(), h('div', { class: 'pg', style: 'padding-bottom:24px' }, h('h1', { class: 'd', style: 'font-size:41px;line-height:44px;font-weight:850;font-stretch:110%;letter-spacing:-.035em;margin-top:12px;white-space:pre-line' }, tr('What language\ndo you speak?', 'Bạn nói\ntiếng gì?')), h('p', { class: 'sel', style: 'margin-top:14px;font-size:18px;line-height:25px;text-wrap:balance' }, tr('Speech is recognized right on your device. You can add more languages later, in Settings.', 'Tải một lần, sau đó nhận dạng ngay trên máy. Thêm tiếng khác trong Cài đặt.')), box)];
+      return [top, h('div', { class: 'pg', style: 'padding-bottom:24px' }, h('h1', { class: 'lead', style: 'margin-top:12px' }, tr('What language\ndo you speak?', 'Bạn nói\ntiếng gì?')), h('p', { class: 'sel', style: 'margin-top:14px;font-size:18px;line-height:25px;text-wrap:balance' }, tr('Speech is recognized right on your device. You can add more languages later, in Settings.', 'Tải một lần, sau đó nhận dạng ngay trên máy. Thêm tiếng khác trong Cài đặt.')), box)];
     }
-    const ok = page.ok, done = async () => { await set({ welcomed: true }); go('home'); };
-    const need = mobile() && !(B.perms?.mic && B.perms?.access);
-    return [bar(), need ? h('div', { class: 'pg', style: 'padding-bottom:20px' }, h('h1', { class: 'd', style: 'font-size:36px;line-height:40px;font-weight:850;font-stretch:108%;letter-spacing:-.03em;margin-top:12px' }, tr('Two permissions and you’re set', 'Hai quyền là dùng được')), h('div', { style: 'margin-top:18px' }, perms()), h('span', { style: 'flex:1' }), h('button', { class: 'link', onclick: done }, tr('Later', 'Để sau'))) : [
-      h('div', { id: 'say', style: 'padding:12px 20px 0;position:relative;z-index:6' }, h('h1', { class: 'd', id: 'head', style: 'font-size:41px;line-height:44px;font-weight:850;font-stretch:110%;letter-spacing:-.035em;white-space:pre-line' }, ok ? tr('Every word,\nloud and clear', 'Nghe rõ\ntừng chữ') : tr('Hold this key\nand speak', 'Giữ phím này,\nđọc thử')), h('p', { class: 'sel', style: 'margin-top:14px;font-size:20px;line-height:27px;font-weight:500;text-wrap:balance' }, ok || (tr(false, S.langs.includes('vi')) ? '“Hôm nay trời đẹp, mình đi cà phê nhé.”' : S.langs.length === 1 && S.langs[0] === 'en' ? '“It’s a lovely day, let’s get some coffee.”' : tr('Say any sentence you like.', 'Nói một câu bất kỳ.'))),
-        !ok && h('button', { class: 'link', id: 'skip', onclick: done }, tr('Skip', 'Bỏ qua'))),
-      h('div', { class: 'flood lit', style: 'clip-path:none;opacity:0;transition:opacity 200ms;pointer-events:none', id: 'glow' }),
-      h('div', { class: 'hole', id: 'talk', style: 'position:absolute;left:-46px;right:-46px;top:max(304px,46%);height:max(430px,60%);border-radius:64px;padding:10px 13px 20px;z-index:6' }, h('button', { class: 'big xl', ...(ok ? { onclick: done } : holdProps()) },
-        h('span', { class: 'cap' }, h('span', { style: 'position:absolute;left:41px;top:34px' }, icon(ok ? 'check' : mobile() ? 'mic' : 'caps', 60)), h('span', { class: 'd', style: 'position:absolute;left:41px;top:112px;font-size:34px;line-height:38px;font-weight:800;font-stretch:112%;letter-spacing:-.03em' }, ok ? tr('Start using it', 'Bắt đầu dùng') : mobile() ? tr('Hold to talk', 'Giữ để nói') : combo('hold')))))]];
+
+    if (step === 'try') {
+      if (mobile() && !(B.perms?.mic && B.perms?.access)) return [top, h('div', { class: 'pg', style: 'padding-bottom:20px' }, h('h1', { class: 'lead m', style: 'margin-top:12px' }, tr('Two permissions and you’re set', 'Hai quyền là dùng được')), h('div', { style: 'margin-top:18px' }, perms()), h('span', { style: 'flex:1' }), h('button', { class: 'link', onclick: next }, tr('Later', 'Để sau')))];
+      const ok = page.ok;
+      return [top, h('div', { class: 'flood lit', style: 'clip-path:none;opacity:0;transition:opacity 200ms;pointer-events:none', id: 'glow' }),
+        h('div', { class: 'pg', id: 'say', style: 'padding:12px 20px 16px;position:relative;z-index:6' }, h('h1', { class: 'lead', id: 'head' }, ok ? tr('Every word,\nloud and clear', 'Nghe rõ\ntừng chữ') : tr('Hold this key\nand speak', 'Giữ phím này,\nđọc thử')),
+          h('p', { class: 'sel', style: 'margin-top:16px;font-size:23px;line-height:31px;font-weight:550;text-wrap:balance' }, ok || (tr(false, S.langs.includes('vi')) ? '“Hôm nay trời đẹp, mình đi cà phê nhé.”' : S.langs.length === 1 && S.langs[0] === 'en' ? '“It’s a lovely day, let’s get some coffee.”' : tr('Say any sentence you like.', 'Nói một câu bất kỳ.'))),
+          h('div', { class: 'hole', id: 'talk', style: 'flex:none;height:238px;margin:auto 0' }, h('button', { class: 'big', ...(ok ? { onclick: next } : holdProps()) },
+            h('span', { class: 'cap key' }, h('span', { style: 'display:flex;justify-content:space-between;align-items:flex-start' }, icon(ok ? 'check' : mobile() ? 'mic' : 'caps', 48), !ok && h('span', { class: 'led', style: 'margin-top:6px' })), h('span', { class: 'd' }, ok ? tr('Next', 'Tiếp') : mobile() ? tr('Hold to talk', 'Giữ để nói') : combo('hold'))))),
+          h('button', { class: 'link', id: 'skip', style: `align-self:center;height:44px${ok ? ';visibility:hidden' : ''}`, onclick: next }, tr('Skip', 'Bỏ qua')))];
+    }
+
+    if (step === 'apps' && mobile()) return guide(h('h1', { class: 'lead m' }, tr('In other apps, look\nbeside the keyboard', 'Ở app khác, nút nằm\ncạnh bàn phím')),
+      h('div', { class: 'desk', 'aria-hidden': 'true', style: 'height:300px' }, h('div', { class: 'scr' }, chat(h('div', { class: 'type' }, h('i', { class: 'caret' }))),
+        h('div', { class: 'dock', style: 'position:absolute;right:14px;bottom:92px' }, h('span', { class: 'k g', style: 'width:48px;height:40px;padding:0' }, mark(20, '#F3F6EC'))),
+        h('div', { style: 'position:absolute;inset:auto 0 0;padding:8px 8px 12px;background:#0B4A3D;display:flex;flex-direction:column;gap:7px' }, [10, 9, 7].map(k => h('div', { style: `display:flex;gap:5px;padding:0 ${(10 - k) * 9}px` }, Array.from({ length: k }, () => h('i', { class: 'mk1', style: 'flex:1;height:17px' }))))))),
+      steps([tr('Tap a text box in any app. The green button appears.', 'Chạm vào ô gõ chữ ở app bất kỳ, nút xanh sẽ hiện ra.'), tr('Tap the button and talk.', 'Chạm nút rồi nói.'), tr('Tap it again, and your words are typed there.', 'Chạm lần nữa, chữ được gõ vào ô đó.')]));
+
+    if (step === 'apps') return guide(h('h1', { class: 'lead m' }, tr('It types into\nany app', 'Gõ được vào\nmọi app')),
+      chat(h('textarea', { class: 'type sel', id: 'field', rows: 3, spellcheck: 'false', 'aria-label': tr('Your message', 'Tin nhắn của bạn'), placeholder: tr(`Try it here: hold ${combo('hold')} and talk`, `Thử ở đây: giữ ${combo('hold')} rồi nói`) })),
+      steps([tr('Click where you want to type.', 'Bấm vào chỗ cần gõ.'), tr(['Hold', key(), 'and talk.'], ['Giữ', key(), 'rồi nói.']), tr('Let go, and your words are typed there.', 'Thả ra, chữ được gõ vào đúng chỗ đó.')]),
+      h('p', { class: 'tip' }, tr(['For a long text, press', key(), 'twice and talk without holding. Press once more to finish.'], ['Nói dài thì bấm', key(), 'hai lần để khỏi giữ, bấm lần nữa để xong.'])));
+
+    if (step === 'edge') {
+      const list = steps([tr('Move the pointer to the bottom edge. The button slides out.', 'Đưa chuột sát mép dưới, nút sẽ trượt ra.'), tr('Click it and talk. Click the red square to finish.', 'Bấm nút rồi nói. Bấm ô đỏ để xong.'), tr('Drag it to another edge if you like.', 'Muốn đổi chỗ thì kéo nút sang mép khác.')]);
+      const did = i => { const li = list.children[i]; if (li.classList.contains('did')) return; li.classList.add('did'); li.firstChild.replaceChildren(icon('check', 22, 3)); };
+      return guide(h('h1', { class: 'lead m' }, tr('Or use the button\nat the screen edge', 'Hoặc dùng nút\nở mép màn hình')), h('p', { style: 'margin-top:-6px;font-size:16px;line-height:22px;color:var(--fg2)' }, tr('Try it on this small screen. It doesn’t record anything.', 'Thử ngay trên màn hình nhỏ này, không ghi âm gì cả.')), desk(did), list);
+    }
+
+    const show = (s, over) => h('div', { class: 'dock', inert: true, 'aria-hidden': 'true', ...over }, face(s, {}, Date.now() - 7000)), on = show({ phase: 'listening' });
+    wave(on, Array.from({ length: 18 }, (_, i) => Math.abs(Math.sin(i * 1.7))));
+    return guide(h('h1', { class: 'lead m' }, tr('What the button\ntells you', 'Nút báo\ncho bạn biết gì')),
+      h('div', { class: 'says' },
+        on, h('p', {}, tr('The microphone is on.', 'Micro đang bật.'), B.os === 'windows' && tr(' Press Esc to cancel.', ' Bấm Esc để hủy.')),
+        show({ phase: 'done', words: 9 }), h('p', {}, tr('Your words are typed. Undo takes them out.', 'Đã gõ xong. Hoàn tác để gỡ ra.')),
+        show({ phase: 'loose', why: tr('There is no text box to paste into', 'Chưa có ô nào để dán'), text: tr('It’s a lovely day, let’s get some coffee.', 'Hôm nay trời đẹp, mình đi cà phê nhé.') }, { class: 'dock wide' }),
+        h('p', { class: 'wide' }, tr('It found no text box, so your words wait here. Copy them, or click into a text box and press Paste here.', 'Không thấy ô gõ chữ nên chữ nằm chờ ở đây. Bạn sao chép, hoặc bấm vào một ô rồi bấm Dán vào đây.'))),
+      h('p', { class: 'tip' }, tr('You can change the keys or hide the button in Settings.', 'Đổi phím hoặc ẩn nút trong Cài đặt.')));
   },
 };
+
+/** Somebody else's app, as the introduction draws it, with `field` to type into. */
+const chat = field => h('div', { class: 'app' }, h('header', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('p', { class: 'them' }, tr('Any plans for today?', 'Hôm nay làm gì không?')), field);
+/** A small screen with the button on it, which behaves like the real one but does not listen. `did` hears about each thing tried. */
+function desk(did) {
+  const said = tr('Let’s get some coffee.', 'Mình đi cà phê nhé.'), bars = Array(18).fill(0), text = h('span');
+  const hand = h('div', { class: 'hand' }, icon('point', 30, 1.6)), btn = h('div', { class: 'edge dock', 'data-at': 'bottom', style: 'left:50%' });
+  const scr = h('div', { class: 'scr' }, chat(h('div', { class: 'type' }, text, h('i', { class: 'caret' }))), btn, hand);
+  let phase = 'idle', near = false, began = 0, wait, tick, grab, moved = false;
+  const out = () => btn.classList.toggle('out', near || phase !== 'idle' || btn.contains(document.activeElement));
+  const show = (p, extra) => {
+    clearTimeout(wait); clearInterval(tick); phase = p;
+    btn.replaceChildren(face({ phase, ...extra }, acts, began)); out();
+  };
+  const acts = {
+    talk: () => {
+      if (moved) return;
+      began = Date.now(); bars.fill(0); show('listening', { free: true });
+      let n = 0;
+      tick = setInterval(() => { n++; bars.push(Math.abs(Math.sin(n * .9) * Math.sin(n * .23))); bars.shift(); wave(btn, bars); btn.querySelector('.time').textContent = clock((Date.now() - began) / 1000); }, 90);
+    },
+    stop: () => { show('writing'); wait = setTimeout(() => { text.textContent = said; did(1); show('done', { words: said.split(' ').length }); wait = setTimeout(() => show('idle'), 4300); }, 700); },
+    undo: () => { text.textContent = ''; show('idle'); },
+  };
+  const place = (x, y) => { const r = scr.getBoundingClientRect(); return [(x - r.left) / r.width, (y - r.top) / r.height, r]; };
+  scr.addEventListener('pointermove', e => {
+    const [x, y, r] = place(e.clientX, e.clientY);
+    if (grab && !moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) > 5) { moved = true; btn.classList.add('held'); scr.setPointerCapture(grab.id); }
+    if (grab && moved) { btn.style.cssText = `left:${x * 100}%;top:${y * 100}%`; return; }
+    const b = btn.getBoundingClientRect(), side = ['left', 'right'].includes(btn.dataset.at), away = { bottom: (1 - y) * r.height, top: y * r.height, left: x * r.width, right: (1 - x) * r.width }[btn.dataset.at];
+    near = away < (near ? 56 : 26) && (side ? Math.abs(e.clientY - (b.top + b.bottom) / 2) : Math.abs(e.clientX - (b.left + b.right) / 2)) < 90;
+    if (near) { hand.remove(); did(0); }
+    out();
+  });
+  scr.addEventListener('pointerleave', () => { if (!grab) { near = false; out(); } });
+  btn.addEventListener('focusin', out); btn.addEventListener('focusout', () => setTimeout(out));
+  btn.addEventListener('pointerdown', e => { moved = false; if (e.button === 0 && e.target.closest('.grab')) grab = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  const drop = e => {
+    if (grab && moved) {
+      // to the nearest edge, as far along it as it was dropped
+      const [x, y, r] = place(e.clientX, e.clientY), d = { left: x * r.width, right: (1 - x) * r.width, top: y * r.height, bottom: (1 - y) * r.height }, at = Object.keys(d).sort((a, b) => d[a] - d[b])[0], side = at === 'left' || at === 'right';
+      btn.dataset.at = at; btn.classList.remove('held');
+      btn.style.cssText = side ? `top:${Math.min(80, Math.max(20, y * 100))}%` : `left:${Math.min(70, Math.max(30, x * 100))}%`;
+      did(2);
+    }
+    grab = null;
+  };
+  scr.addEventListener('pointerup', drop); scr.addEventListener('pointercancel', drop);
+  show('idle');
+  leave = () => { clearTimeout(wait); clearInterval(tick); };
+  return h('div', { class: 'desk', style: 'height:262px' }, scr);
+}
 
 function pick(i, map, cur, f, label) {
   return opens(h('button', { class: 'pick' }, icon(i, 17), h('span', { class: 'one' }, map[cur]), icon('down', 15)), label, Object.entries(map), cur, f);
@@ -527,12 +655,42 @@ async function turnOn() {
   const patch = { ai: true, level: Math.max(2, S.level) };
   if (!S.model) {
     try { models ??= await call('ai_models'); } catch (e) { fail(e); return false; }
-    const m = order('value')[0];
+    const m = order(models, 'value')[0];
     Object.assign(patch, { model: m.id, think_off: m.think_off });
   }
   return set(patch);
 }
-const order = by => [...models].sort((a, b) => by === 'cheap' ? a.per_1000 - b.per_1000 : by === 'smart' ? (b.score ?? -1) - (a.score ?? -1) : b.value - a.value);
+/** Sends speech to OpenRouter from now on, with the suggested model if none was chosen yet. */
+async function cloudOn() {
+  const patch = { cloud: true };
+  if (!S.stt.model) {
+    try { voices ??= await call('speech_models'); } catch (e) { fail(e); return false; }
+    const m = voices.find(m => m.best) ?? voices[0];
+    patch.stt = { model: m.id, terms: m.terms, times: m.times };
+  }
+  return set(patch);
+}
+/** Where the OpenRouter key goes in; `done` runs once it is saved. */
+function keyBox(done) {
+  const key = h('input', { class: 'in', id: 'key', type: 'password', autocomplete: 'off', placeholder: B.key ? tr('Key saved. Paste a new one to replace it', 'Đã lưu khóa. Dán khóa mới để đổi') : tr('OpenRouter key (sk-or-…)', 'Khóa OpenRouter (sk-or-…)'), 'aria-label': tr('OpenRouter key', 'Khóa OpenRouter'), style: 'height:46px', onchange: async () => { if (!key.value.trim()) return; try { B.key = await run('ai_key', { key: key.value }); key.value = ''; toast(tr('The key is saved on this device.', 'Đã lưu khóa trên máy này.')); done(); } catch { /* told */ } } });
+  return key;
+}
+/** A list of OpenRouter's models to choose from. `now` is the id in use, `take` hears about a new choice. */
+function chooser(kind, { load, now, take, sorts, order, cells, head }) {
+  let all;
+  const using = h('button', { class: 'using', onclick: () => list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }), list = h('div', { role: 'group', 'aria-label': 'Model', class: 'mlist' }), tabs = h('div', {});
+  const draws = () => {
+    if (!all) return list.replaceChildren(h('p', { class: 'sub', style: 'padding:14px 0' }, tr('Getting the list of models…', 'Đang lấy danh sách model…')));
+    list.replaceChildren(...order(all, sorted[kind]).map(m => h('button', { class: 'mrow', 'aria-pressed': String(m.id === now()), onclick: async () => { await take(m); draws(); } }, cells(m, m.id === now()), m.id === now() && icon('check', 22, 3))));
+    const m = all.find(m => m.id === now());
+    using.replaceChildren(h('span', { class: 'one', style: 'display:block' }, m ? [tr('In use: ', 'Đang dùng '), h('b', {}, m.name)] : tr('No model chosen.', 'Chưa chọn model.')));
+  };
+  const fill = async () => { try { all = await load(); draws(); } catch (e) { list.replaceChildren(h('p', { class: 'sub', style: 'padding:14px 0 6px' }, String(e)), h('button', { class: 'k g s2', onclick: fill }, tr('Load again', 'Tải lại'))); } };
+  const drawTabs = () => tabs.replaceChildren(segs(sorts, sorted[kind], v => { sorted[kind] = v; drawTabs(); draws(); }));
+  draws(); drawTabs(); quiet(fill());
+  return [h('h2', { class: 'h2', style: 'margin:22px 0 0' }, 'Model'), using, tabs, h('div', { class: 'sub', style: 'display:flex;justify-content:space-between;margin:14px 0 6px' }, head.map(t => h('span', {}, t))), list];
+}
+const order = (l, by) => [...l].sort((a, b) => by === 'cheap' ? a.per_1000 - b.per_1000 : by === 'smart' ? (b.score ?? -1) - (a.score ?? -1) : b.value - a.value);
 /** Real sums are often far below a cent. */
 const money = n => !n ? '$0' : n < 0.00001 ? dec('<$0.00001') : dec('$' + (n < 0.01 ? n.toFixed(5) : n < 1 ? n.toFixed(3) : n.toFixed(2)).replace(/(\.\d\d\d*?)0+$/, '$1'));
 let asked = null, askedAt = 0;
@@ -579,29 +737,21 @@ const writeTabs = {
       h('div', { style: 'flex:none;padding:8px 20px 6px' }, h('button', { class: 'k g', style: 'width:100%;height:46px', onclick: () => go('write', { tab: 'tpl', edit: S.templates.length }) }, icon('plus'), tr('Add a template', 'Thêm mẫu')))];
   },
   async ai() {
-    const using = h('button', { class: 'using', onclick: () => list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }) });
-    const list = h('div', { role: 'group', 'aria-label': 'Model', class: 'mlist' }), draws = () => {
-      if (!models) return list.replaceChildren(h('p', { class: 'sub', style: 'padding:14px 0' }, tr('Getting the list of models…', 'Đang lấy danh sách model…')));
-      list.replaceChildren(...order(sort).map(m => h('button', { class: 'mrow', 'aria-pressed': String(m.id === S.model), onclick: async () => { await set({ model: m.id, think_off: m.think_off }); draws(); } },
-        h('span', { class: 'v', title: tr('Intelligence score', 'Điểm thông minh') }, m.score == null ? '–' : String(Math.round(m.score))), h('span', { style: 'min-width:0' }, h('span', { class: 'one', style: 'display:block;font-size:16px;line-height:21px;font-weight:600' }, m.name), h('span', { class: 'sub' }, m.id === S.model ? h('b', {}, tr('In use', 'Đang dùng')) : m.id.split('/')[0], m.slow && tr(' · often over 4 seconds', ' · hay quá 4 giây'))), h('span', { class: 'usd' }, m.per_1000 ? usd(m.per_1000) : 'Free'), m.id === S.model && icon('check', 22, 3))));
-      const m = models.find(m => m.id === S.model);
-      using.replaceChildren(h('span', { class: 'one', style: 'display:block' }, m ? [tr('In use: ', 'Đang dùng '), h('b', {}, m.name)] : tr('No model chosen.', 'Chưa chọn model.')));
-    };
-    const load = async () => { try { models ??= await call('ai_models'); draws(); } catch (e) { list.replaceChildren(h('p', { class: 'sub', style: 'padding:14px 0 6px' }, String(e)), h('button', { class: 'k g s2', onclick: load }, tr('Load again', 'Tải lại'))); } };
-    draws(); quiet(load());
-    const key = h('input', { class: 'in', id: 'key', type: 'password', autocomplete: 'off', placeholder: B.key ? tr('Key saved. Paste a new one to replace it', 'Đã lưu khóa. Dán khóa mới để đổi') : tr('OpenRouter key (sk-or-…)', 'Khóa OpenRouter (sk-or-…)'), 'aria-label': tr('OpenRouter key', 'Khóa OpenRouter'), style: 'height:46px', onchange: async () => { if (!key.value.trim()) return; try { B.key = await run('ai_key', { key: key.value }); key.value = ''; toast(tr('The key is saved on this device.', 'Đã lưu khóa trên máy này.')); again(); } catch { /* told */ } } });
     const test = h('button', { class: 'k g s2', style: 'height:42px', onclick: async () => {
       test.disabled = true; test.replaceChildren(tr('Trying', 'Đang thử')); const t = Date.now();
       try { toast(`${await call('ai_try', { text: tr('Um, so let’s meet at 3 tomorrow, and uh, remember to bring the report file.', 'Ờ thì mai mình họp lúc 3 giờ nhé, nhớ mang cái file báo cáo.') })} (${dec(((Date.now() - t) / 1000).toFixed(1))} ${tr('sec', 'giây')})`, null, null, 9000); } catch (e) { fail(e); }
       test.disabled = false; test.replaceChildren(tr('Try the AI', 'Thử AI'));
     } }, tr('Try the AI', 'Thử AI'));
-    const sorts = h('div', {}), drawSort = () => sorts.replaceChildren(segs([['value', tr('Best value', 'Đáng tiền')], ['cheap', tr('Cheapest', 'Rẻ nhất')], ['smart', tr('Smartest', 'Giỏi nhất')]], sort, v => { sort = v; drawSort(); draws(); }));
-    drawSort();
     return [h('div', { class: 'pg grow', style: 'display:block;padding-bottom:16px' },
       toggle(tr('Let AI edit before pasting', 'Cho AI sửa trước khi dán'), S.ai, async (v, e) => { if (v) { if (!await turnOn()) e.checked = false; else again(); } else { await set({ ai: false }); again(); } }, S.ai ? tr('Text is sent to OpenRouter. After 4 seconds, the version made on your device is pasted.', 'Chữ được gửi tới OpenRouter. Quá 4 giây thì dán bản làm trên máy.') : tr('Off: your words are pasted right away and nothing is sent.', 'Đang tắt: nói xong dán luôn, không gửi gì ra ngoài.')),
-      h('div', { style: 'height:4px' }), key, B.key && h('div', { style: 'display:flex;gap:8px;margin:14px 0 18px' }, S.ai && test, B.key && h('button', { class: 'flat', style: 'height:42px;padding:0 10px;color:var(--fg2)', onclick: async () => { await run('ai_key', { key: '' }); B.key = false; await set({ ai: false }); again(); } }, tr('Remove key', 'Xóa khóa'))),
+      h('div', { style: 'height:4px' }), keyBox(again), B.key && h('div', { style: 'display:flex;gap:8px;margin:14px 0 18px' }, S.ai && test, B.key && h('button', { class: 'flat', style: 'height:42px;padding:0 10px;color:var(--fg2)', onclick: async () => { const was = S.cloud; await run('ai_key', { key: '' }); B.key = false; if (was) toast(S.no_local ? tr('Speech needs that key, so TinyASR is being downloaded again.', 'Nhận dạng cần khóa đó, nên TinyASR đang được tải lại.') : tr('Speech is recognized on this device again.', 'Tiếng nói lại được nhận dạng trên máy.')); await set({ ai: false }); again(); } }, tr('Remove key', 'Xóa khóa'))),
       B.key && costRow('ai'),
-      h('h2', { class: 'h2', style: 'margin:22px 0 0' }, 'Model'), using, sorts, h('div', { class: 'sub', style: 'display:flex;justify-content:space-between;margin:14px 0 6px' }, h('span', {}, tr('Intelligence score', 'Điểm thông minh')), h('span', {}, tr('Price per 1,000 texts', 'Giá 1.000 câu'))), list)];
+      chooser('ai', {
+        load: async () => models ??= await call('ai_models'), now: () => S.model, take: m => set({ model: m.id, think_off: m.think_off }), order,
+        sorts: [['value', tr('Best value', 'Đáng tiền')], ['cheap', tr('Cheapest', 'Rẻ nhất')], ['smart', tr('Smartest', 'Giỏi nhất')]],
+        cells: (m, on) => [h('span', { class: 'v', title: tr('Intelligence score', 'Điểm thông minh') }, m.score == null ? '–' : String(Math.round(m.score))), h('span', { class: 'n' }, h('span', { class: 'one', style: 'display:block;font-size:16px;line-height:21px;font-weight:600' }, m.name), h('span', { class: 'sub' }, on ? h('b', {}, tr('In use', 'Đang dùng')) : m.id.split('/')[0], m.slow && tr(' · often over 4 seconds', ' · hay quá 4 giây'))), h('span', { class: 'usd' }, m.per_1000 ? usd(m.per_1000) : 'Free')],
+        head: [tr('Intelligence score', 'Điểm thông minh'), tr('Price per 1,000 texts', 'Giá 1.000 câu')],
+      }))];
   },
 };
 
@@ -622,6 +772,7 @@ async function draw(same) {
   if (same && focus) { const e = document.getElementById(focus); e?.focus(); try { if (sel) e.setSelectionRange(...sel); } catch { /* not a text field */ } }
   light();
   root.dataset.page = page.name;
+  if (page.step === 'apps') document.getElementById('field')?.focus();
 }
 /** Redraws for news from the app, but not under somebody's typing. */
 let later;
@@ -635,14 +786,14 @@ on('state', v => {
   talk = v;
   light();
   const glow = document.getElementById('glow');
-  if (glow) { glow.style.opacity = +(v.phase === 'listening'); glow.nextSibling.classList.toggle('on', v.phase === 'listening'); document.getElementById('say').classList.toggle('lit-text', v.phase === 'listening'); }
+  if (glow) { glow.style.opacity = +(v.phase === 'listening'); document.getElementById('say').classList.toggle('lit-text', v.phase === 'listening'); }
   if (page.name === 'welcome') {
-    if (v.phase === 'done' || v.phase === 'loose') { page.ok = v.text; draw(); }
+    if (document.getElementById('glow') && (v.phase === 'done' || v.phase === 'loose')) { page.ok = v.text; draw(); }
     if (v.phase === 'error') toast(v.text, v.mic && !mobile() ? tr('Change mic', 'Đổi micro') : null, () => go('settings'));
     return;
   }
   if (v.phase === 'error') toast(v.text, v.mic && !mobile() ? tr('Change mic', 'Đổi micro') : null, () => go('settings'));
-  if (v.note) toast(tr(`Pasted without AI. ${v.note}`, `Dán bản chưa qua AI. ${v.note}`));
+  if (v.note) toast(v.local ? tr(`Recognized on this device. ${v.note}`, `Đã nhận dạng trên máy. ${v.note}`) : tr(`Pasted without AI. ${v.note}`, `Dán bản chưa qua AI. ${v.note}`));
   if (v.phase === 'idle' || v.phase === 'done' || v.phase === 'loose') news();
 });
 on('live', v => { words = v; if (talk.phase === 'listening') light(); });

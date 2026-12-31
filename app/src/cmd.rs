@@ -1,6 +1,6 @@
 //! What the pages can ask for.
 use crate::{flow, meet, os};
-use blitz_core::{hotkey::{Binds, Kind}, llm, store::{Item, Settings}, text::{self, Pair}, tr};
+use blitz_core::{cloud, hotkey::{Binds, Kind}, llm, store::{Item, Settings}, text::{self, Pair}, tr};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::SeqCst;
@@ -22,13 +22,13 @@ fn light(i: &Item) -> Value {
 fn boot() -> R<Value> {
     let c = core()?;
     let s = c.store();
-    let ready = c.engine.missing();
+    let missing = if s.settings.no_local { vec![] } else { c.engine.missing() };
     #[cfg(target_os = "android")]
     let perms = os::perms();
     #[cfg(not(target_os = "android"))]
     let perms = Value::Null;
     Ok(json!({"settings": s.settings, "key": !flow::lock(&c.key).is_empty(), "dict": s.data.dict, "snips": s.data.snips, "notes": s.data.notes, "today": s.today(),
-        "os": std::env::consts::OS, "version": env!("CARGO_PKG_VERSION"), "missing": ready, "perms": perms, "loose": s.history.iter().rev().take(1).find(|i| i.loose).map(light)}))
+        "os": std::env::consts::OS, "version": env!("CARGO_PKG_VERSION"), "missing": missing, "perms": perms, "loose": s.history.iter().rev().take(1).find(|i| i.loose).map(light)}))
 }
 
 /// Merges the given fields into the settings and applies them at once.
@@ -54,6 +54,15 @@ fn set(app: AppHandle, patch: Value) -> R<Settings> {
     drop(s);
     if old.lang != n.lang && n.lang != blitz_core::asr::AUTO {
         c.engine.keep_only(std::slice::from_ref(&n.lang));
+    }
+    if old.cloud != n.cloud {
+        if n.cloud {
+            // a hundred megabytes nobody uses now
+            c.engine.keep_only(&[]);
+        } else {
+            let c = c.clone();
+            std::thread::spawn(move || c.warm());
+        }
     }
     if old.ui != n.ui {
         crate::update::forget(&c);
@@ -190,12 +199,20 @@ async fn ask_keys() -> R<Vec<String>> {
 }
 #[tauri::command]
 fn ai_key(key: String) -> R<bool> {
-    core()?.set_key(&key)?;
+    let c = core()?;
+    if key.trim().is_empty() {
+        crate::langs::home(&c)?;
+    }
+    c.set_key(&key)?;
     Ok(!key.trim().is_empty())
 }
 #[tauri::command]
 async fn ai_models() -> R<Vec<llm::Model>> {
     llm::models()
+}
+#[tauri::command]
+async fn speech_models() -> R<Vec<cloud::Voice>> {
+    cloud::voices()
 }
 /// Runs the chosen model once, so a wrong key shows up here and not in the middle of work.
 #[tauri::command]
@@ -294,13 +311,15 @@ mod desk {
     }
 }
 
-/// "state", "add" or "drop" a language.
+/// "state", "add" or "drop" a language, "forget" or "restore" TinyASR.
 #[tauri::command]
 fn langs(what: &str, code: &str) -> R<Value> {
     let c = core()?;
     match what {
         "add" => crate::langs::add(&c, code)?,
         "drop" => crate::langs::drop(&c, code)?,
+        "forget" => crate::langs::forget(&c)?,
+        "restore" => crate::langs::restore(&c)?,
         _ => {}
     }
     Ok(crate::langs::state(&c))
@@ -326,5 +345,5 @@ fn update(what: String) -> R<Value> {
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_try, ai_bill, ai_account, stats, meetings, meet, update, langs, desk::window, desk::dock]
+    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, speech_models, ai_try, ai_bill, ai_account, stats, meetings, meet, update, langs, desk::window, desk::dock]
 }

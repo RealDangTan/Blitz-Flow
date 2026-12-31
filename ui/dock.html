@@ -11,23 +11,7 @@ body{font-size:15px}
 #box.out{transform:none!important;opacity:1}
 [data-edge=bottom] #box{transform:translateY(100%)}[data-edge=top] #box{transform:translateY(-100%)}
 [data-edge=left] #box{transform:translateX(-100%)}[data-edge=right] #box{transform:translateX(100%)}
-.p{display:flex;gap:7px;align-items:center;white-space:nowrap}
-.k{--drop:0 8px 9px rgba(0,20,16,.38);height:42px;padding:0 14px;font-size:15px;border-radius:14px}
-.k.sq{width:44px;padding:0}
-/* the window ends right around the box, so shadows have to end inside its padding */
-.k:not(:active){box-shadow:inset 0 1px 0 #fff,0 5px 0 #B5C3B4,0 6px 0 #8C9F91,var(--drop)}
-.k.g:not(:active){box-shadow:inset 0 1px 0 #3F9880,0 5px 0 #0A3E33,0 6px 0 #052B24,var(--drop)}
-.k.c:not(:active){box-shadow:inset 0 1px 0 #FFB09C,0 5px 0 #BA3E22,0 6px 0 #8A2912,var(--drop)}
-.idle{width:50px;height:28px;padding:0;border-radius:11px;cursor:grab}
-.y{box-shadow:inset 0 1px 0 #FFF7B8,0 5px 0 #D2AE00,0 6px 0 #A38700,0 0 12px 2px rgba(255,226,61,.55)!important}
-.wv{width:96px;height:28px}.wv i{width:3px;border-radius:2px;background:#0B2E27;height:4px;transition:height 70ms linear}
-.pane{width:300px;border-radius:20px;padding:14px 14px 16px 18px;box-shadow:inset 0 1px 0 #fff,0 5px 0 #B5C3B4,0 6px 0 #8C9F91,0 8px 9px rgba(0,20,16,.38)}
-.pane header{display:flex;align-items:center;gap:8px;font-size:14px;line-height:18px;font-weight:650;color:#0B2E27;cursor:grab}
-.pane header span{flex:1}
-.pane .ib{width:32px;height:32px;margin:-6px -6px -6px 0;color:#46605A}
-.pane p{margin:9px 4px 13px 0;max-height:138px;overflow-y:auto;font-size:17px;line-height:23px;font-weight:550;color:#0B2E27;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
-.pane .b{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;padding-right:4px}
 </style>
 </head>
-<body class="win" data-edge="bottom"><div id="box"></div><script type="module" src="dock.js"></script></body>
+<body class="win dock" data-edge="bottom"><div id="box"></div><script type="module" src="dock.js"></script></body>
 </html>
