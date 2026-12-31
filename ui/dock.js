@@ -2,14 +2,17 @@ import { call, on, h, icon, mark, clock } from './lib.js';
 const box = document.getElementById('box');
 let s = { phase: 'idle' }, began = 0, tick, bars = Array(18).fill(0), back;
 
-const dock = (what, x = 0, y = 0) => call('dock', { what, x, y });
+const dock = (what, x = 0, y = 0) => call('dock', { what, x, y, dpr: devicePixelRatio });
+// offsetWidth would round half a pixel of text away
+const need = () => { const r = box.getBoundingClientRect(); return [Math.ceil(r.width), Math.ceil(r.height)]; };
+const measure = () => dock('size', ...need());
 const talk = what => call('talk', { what });
 
 function view() {
   const app = s.app && s.app !== 'BlitzFlow' ? s.app : '';
   switch (s.phase) {
     case 'listening': {
-      const time = h('span', { style: 'font-variant-numeric:tabular-nums;min-width:32px;text-align:right' }, clock((Date.now() - began) / 1000));
+      const time = h('span', { style: 'font-variant-numeric:tabular-nums;min-width:36px;text-align:right' }, clock((Date.now() - began) / 1000));
       clearInterval(tick);
       tick = setInterval(() => { time.textContent = clock((Date.now() - began) / 1000); }, 500);
       return h('div', { class: 'p' },
@@ -46,7 +49,7 @@ function set(n) {
   if (n.phase === 'listening' && s.phase !== 'listening') { began = Date.now(); bars.fill(0); }
   s = n;
   box.replaceChildren(view());
-  dock('size', Math.ceil(box.offsetWidth), Math.ceil(box.offsetHeight));
+  measure();
   // a result is only news for a moment; text nobody received stays until it is copied or closed
   if (s.phase === 'done' || s.phase === 'error') back = setTimeout(() => set({ phase: 'idle' }), s.phase === 'done' ? 4300 : 5300);
 }
@@ -57,6 +60,12 @@ on('level', v => {
   document.querySelectorAll('#wv i').forEach((e, i) => { e.style.height = 4 + bars[i] * 24 + 'px'; });
 });
 on('dock', v => { document.body.dataset.edge = v.edge; requestAnimationFrame(() => box.classList.toggle('out', v.out)); });
+
+// another screen, or another text size in Windows
+window.addEventListener('resize', () => { const [w, h] = need(); if (Math.abs(innerWidth - w) > 1 || Math.abs(innerHeight - h) > 1) measure(); });
+
+// and whenever what is inside grows by itself, like the clock
+new ResizeObserver(measure).observe(box);
 
 // dragging: anywhere on the button or a panel's title
 let grab, moved = false;

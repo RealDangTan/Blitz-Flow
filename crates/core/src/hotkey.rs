@@ -61,7 +61,8 @@ impl Binds {
 #[derive(PartialEq)]
 enum Mode {
     Idle,
-    Hold { since: u64, keys: Vec<String>, kind: Kind },
+    /// `again`: pressed a second time right after a tap, so another short press keeps listening.
+    Hold { since: u64, keys: Vec<String>, kind: Kind, again: bool },
     Free,
 }
 
@@ -72,18 +73,30 @@ pub struct Machine {
     down: BTreeSet<String>,
     swallowed: BTreeSet<String>,
     mode: Mode,
+    /// The last short press: when it ended and what it would have started.
+    tapped: Option<(u64, Kind)>,
 }
 
 /// A press shorter than this is a tap, not speech.
 const TAP_MS: u64 = 250;
+/// Two taps this close together are a double press.
+const TWICE_MS: u64 = 400;
 
 impl Machine {
     pub fn new(binds: Binds) -> Self {
-        Self { binds, templates: 3, down: BTreeSet::new(), swallowed: BTreeSet::new(), mode: Mode::Idle }
+        Self { binds, templates: 3, down: BTreeSet::new(), swallowed: BTreeSet::new(), mode: Mode::Idle, tapped: None }
     }
     /// Listening began or ended without a key (a click on the dock, silence, an error).
     pub fn set_listening(&mut self, on: bool) {
         self.mode = if on { Mode::Free } else { Mode::Idle };
+    }
+    /// Catch up with what is really going on, for systems that only report whole shortcuts.
+    pub fn follow(&mut self, listening: bool) {
+        match (&self.mode, listening) {
+            (Mode::Idle, true) => self.mode = Mode::Free,
+            (Mode::Free, false) => self.mode = Mode::Idle,
+            _ => {}
+        }
     }
     /// Forget keys the system says are up; their release was never seen (lock screen, elevated window).
     pub fn sync(&mut self, really_down: impl Fn(&str) -> bool) {
@@ -95,14 +108,19 @@ impl Machine {
         if !down {
             self.down.remove(k);
             let eat = self.swallowed.remove(k);
-            if let Mode::Hold { since, keys, kind } = &self.mode && keys.iter().any(|x| x == k) {
+            if let Mode::Hold { since, keys, kind, again } = &self.mode && keys.iter().any(|x| x == k) {
                 let tap = now.saturating_sub(*since) < TAP_MS;
-                let out = match (tap, keys.len(), kind) {
-                    (true, 1, _) => vec![Action::Cancel, Action::Tap(k.into())],
-                    (true, ..) => vec![Action::Cancel],
-                    _ => vec![Action::Stop],
-                };
-                self.mode = Mode::Idle;
+                let mut out = vec![match (tap, again) {
+                    (true, true) => Action::HandsFree,
+                    (true, false) => Action::Cancel,
+                    _ => Action::Stop,
+                }];
+                // the second tap is passed on too, which puts Caps Lock back as it was
+                if tap && keys.len() == 1 {
+                    out.push(Action::Tap(k.into()));
+                }
+                self.tapped = (tap && !again).then_some((now, *kind));
+                self.mode = if tap && *again { Mode::Free } else { Mode::Idle };
                 return (out, eat);
             }
             return (vec![], eat);
@@ -112,10 +130,15 @@ impl Machine {
         }
         let is = |b: &[String]| b.len() == self.down.len() && b.iter().all(|x| self.down.contains(x));
         let (hold, free, cmd, last) = (is(&self.binds.hold), is(&self.binds.hands_free), is(&self.binds.command), is(&self.binds.paste_last));
+        let tapped = self.tapped;
+        if !self.binds.hold.iter().chain(&self.binds.command).any(|x| x == k) {
+            self.tapped = None; // something else was typed in between
+        }
         let out = match &self.mode {
             Mode::Idle if hold || cmd => {
                 let (kind, keys) = if hold { (Kind::Dictate, &self.binds.hold) } else { (Kind::Command, &self.binds.command) };
-                self.mode = Mode::Hold { since: now, keys: keys.clone(), kind };
+                self.mode = Mode::Hold { since: now, keys: keys.clone(), kind, again: tapped.is_some_and(|(t, was)| was == kind && now.saturating_sub(t) < TWICE_MS) };
+                self.tapped = None;
                 vec![Action::Start(kind)]
             }
             Mode::Idle if free => {
@@ -175,6 +198,46 @@ mod tests {
     fn a_tap_is_still_caps_lock() {
         let (a, _) = run(&mut m(), &[("CapsLock", true, 0), ("CapsLock", false, 120)]);
         assert_eq!(a, [Start(Kind::Dictate), Cancel, Tap("CapsLock".into())]);
+    }
+    #[test]
+    fn two_taps_listen_until_the_next_press() {
+        let tap = || Tap("CapsLock".into());
+        let two = [("CapsLock", true, 0), ("CapsLock", false, 80), ("CapsLock", true, 250), ("CapsLock", false, 330)];
+        let mut x = m();
+        // passed on twice, so Caps Lock ends as it began
+        assert_eq!(run(&mut x, &two).0, [Start(Kind::Dictate), Cancel, tap(), Start(Kind::Dictate), HandsFree, tap()]);
+        assert!(run(&mut x, &[("A", true, 900), ("A", false, 950)]).0.is_empty());
+        assert_eq!(run(&mut x, &[("CapsLock", true, 9000), ("CapsLock", false, 9080)]), (vec![Stop], vec![true, true]));
+        // and the press that ended it does not count as the first of two
+        assert_eq!(run(&mut x, &[("CapsLock", true, 9200), ("CapsLock", false, 9280)]).0, [Start(Kind::Dictate), Cancel, tap()]);
+    }
+    #[test]
+    fn slow_or_interrupted_taps_are_two_single_ones() {
+        let one = [Start(Kind::Dictate), Cancel, Tap("CapsLock".into())];
+        for s in [vec![("CapsLock", true, 900), ("CapsLock", false, 980)], vec![("A", true, 120), ("A", false, 150), ("CapsLock", true, 250), ("CapsLock", false, 330)]] {
+            let mut x = m();
+            assert_eq!(run(&mut x, &[("CapsLock", true, 0), ("CapsLock", false, 80)]).0, one);
+            assert_eq!(run(&mut x, &s).0, one);
+        }
+    }
+    #[test]
+    fn a_tap_then_a_hold_is_a_hold() {
+        assert_eq!(run(&mut m(), &[("CapsLock", true, 0), ("CapsLock", false, 80), ("CapsLock", true, 250), ("CapsLock", false, 2000)]).0, [Start(Kind::Dictate), Cancel, Tap("CapsLock".into()), Start(Kind::Dictate), Stop]);
+    }
+    #[test]
+    fn a_chord_can_be_pressed_twice_too() {
+        let mut x = Machine::new(Binds { hold: v(&["Ctrl", "Win"]), ..Default::default() });
+        let (a, _) = run(&mut x, &[("Ctrl", true, 0), ("Win", true, 10), ("Win", false, 90), ("Ctrl", false, 95), ("Ctrl", true, 220), ("Win", true, 230), ("Win", false, 300), ("Ctrl", false, 310)]);
+        assert_eq!(a, [Start(Kind::Dictate), Cancel, Start(Kind::Dictate), HandsFree]);
+    }
+    #[test]
+    fn follows_what_was_started_with_the_mouse() {
+        let mut x = m();
+        x.follow(true);
+        assert_eq!(x.key("CapsLock", true, 0).0, [Stop]);
+        x.key("CapsLock", false, 50);
+        x.follow(false);
+        assert_eq!(x.key("CapsLock", true, 5000).0, [Start(Kind::Dictate)]);
     }
     #[test]
     fn space_locks_then_the_key_stops() {

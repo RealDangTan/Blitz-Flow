@@ -423,7 +423,7 @@ const pages = {
       b.replaceChildren(h('span', { class: 'sub' }, 'Nhấn phím…'));
       try { const k = await call('ask_keys'); if (await set({ binds: { ...S.binds, [w]: k } })) return again(); } catch (x) { fail(x); }
       b.replaceChildren(...old);
-    } }, h('span', { class: 't' }, t), h('span', { style: 'display:flex;gap:5px' }, keys(w).map(k => h('kbd', { class: 'k s g', style: 'height:29px;margin-bottom:4px;padding:0 9px;font-size:13px;white-space:nowrap' }, nice(k))))));
+    } }, h('span', { class: 't' }, t, w === 'hold' && h('span', { class: 'sub' }, 'Bấm hai lần để khỏi giữ, bấm lần nữa để dán.')), h('span', { style: 'display:flex;gap:5px' }, keys(w).map(k => h('kbd', { class: 'k s g', style: 'height:29px;margin-bottom:4px;padding:0 9px;font-size:13px;white-space:nowrap' }, nice(k))))));
     shine('hold');
     const days = [['0', 'Không giữ'], ['7', '7 ngày'], ['30', '30 ngày']], texts = [['7', '7 ngày'], ['30', '30 ngày'], ['365', '1 năm'], ['0', 'Mãi mãi']];
     return [bar(() => go('home'), 'Cài đặt'), h('div', { class: 'pg grow', style: 'display:block;padding-bottom:20px' },
@@ -652,8 +652,16 @@ document.addEventListener('visibilitychange', watch);
 window.addEventListener('contextmenu', e => { if (!e.target.closest('.sel,.in')) e.preventDefault(); });
 window.addEventListener('blur', letGo);
 
+// the page is drawn for 420 x 720; when Windows enlarges it the window has to grow with it, and on a low screen it has to shrink
+let fits = 0;
+const fit = () => {
+  if (mobile() || Math.abs(innerWidth - 420) < 2 && Math.abs(innerHeight - 720) < 2 && outerHeight <= screen.availHeight + 12) { fits = 0; return; }
+  if (++fits < 5) quiet(call('window', { what: 'fit', dpr: devicePixelRatio }));
+};
+
 try {
   B = await call('boot'); S = B.settings;
+  fit(); window.addEventListener('resize', fit);
   up = await call('update', { what: 'state' }).catch(() => up);
   if (!S.welcomed) page = { name: 'welcome' };
   await draw();

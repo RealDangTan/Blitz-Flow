@@ -162,8 +162,11 @@ impl Core {
     pub fn stop(&self) {
         self.send(Ctl::Stop)
     }
+    /// Gives way at once: the second press of a double press comes before the microphone has even opened.
     pub fn cancel(&self) {
-        self.send(Ctl::Cancel)
+        if let Some(n) = lock(&self.now).take() {
+            n.ctl.send(Ctl::Cancel).ok();
+        }
     }
     pub fn hands_free(&self) {
         self.send(Ctl::Free)

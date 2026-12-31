@@ -6,7 +6,7 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
   await new Promise(r => srv.listen(0, r));
   const url = `http://localhost:${srv.address().port}/`, b = await chromium.launch({ channel: process.env.CHANNEL }), errors = [];
   let n = 0;
-  const open = async (file = 'index.html', size = { width: 360, height: 640 }) => {
+  const open = async (file = 'index.html', size = { width: +(process.env.W ?? 420), height: +(process.env.H ?? 720) }) => {
     const p = await b.newPage({ viewport: size });
     p.setDefaultTimeout(6000);
     p.on('pageerror', e => errors.push(String(e)));
@@ -131,7 +131,7 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
   });
   await test('menu: keyboard, choosing, clicking beside it', async () => {
     const p = await open(); await p.getByRole('button', { name: 'Cài đặt' }).click(); const b = p.getByRole('button', { name: /^Giữ chữ/ }); await b.scrollIntoViewIfNeeded(); await b.click(); await p.locator('.menu').waitFor(); await p.waitForTimeout(200); await p.shot('menu-settings');
-    const m = await p.locator('.menu').boundingBox(); assert(m.y >= 0 && m.y + m.height <= 640 && m.x >= 0 && m.x + m.width <= 360, JSON.stringify(m));
+    const m = await p.locator('.menu').boundingBox(); assert(m.y >= 0 && m.y + m.height <= p.viewportSize().height && m.x >= 0 && m.x + m.width <= p.viewportSize().width, JSON.stringify(m));
     await p.keyboard.press('Home'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(80); assert.deepEqual((await p.calls('set')).at(-1).patch, { text_days: 30 }); assert.equal((await b.textContent()).trim(), '30 ngày');
     await b.click(); await p.mouse.click(5, 100); assert.equal(await p.locator('.menu').count(), 0); assert.equal((await p.calls('set')).length, 1); await p.close();
   });
@@ -159,7 +159,7 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
   });
   await test('dock: every state, size follows', async () => {
     const p = await open('dock.html', { width: 400, height: 260 }); await p.evaluate(() => { document.documentElement.style.background = '#8896a8'; window.__emit('dock', { out: true, edge: 'bottom' }); }); await p.waitForTimeout(250);
-    const st = async (name, v) => { await p.evaluate(v => window.__emit('state', v), v); await p.waitForTimeout(80); await p.shot('dock-' + name); const s = (await p.calls('dock')).filter(d => d.what === 'size').at(-1), r = await p.locator('#box').evaluate(e => [e.offsetWidth, e.offsetHeight]); assert.deepEqual([s.x, s.y], r); };
+    const st = async (name, v) => { await p.evaluate(v => window.__emit('state', v), v); await p.waitForTimeout(80); await p.shot('dock-' + name); const s = (await p.calls('dock')).filter(d => d.what === 'size').at(-1), r = await p.locator('#box').evaluate(e => { const r = e.getBoundingClientRect(); return [Math.ceil(r.width), Math.ceil(r.height)]; }); assert.deepEqual([s.x, s.y], r); };
     await p.shot('dock-idle'); await st('on', { phase: 'listening', app: 'Slack' });
     await p.evaluate(() => { for (let i = 0; i < 18; i++) window.__emit('level', Math.abs(Math.sin(i)) * .12); });
     await st('free', { phase: 'listening', free: true }); await p.getByRole('button', { name: 'Dừng và dán' }).click(); assert.equal((await p.calls('talk')).at(-1).what, 'stop');
@@ -171,6 +171,22 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     // a drag must not count as a click
     const g = await p.locator('.idle').boundingBox(), before = (await p.calls('talk')).length; await p.mouse.move(g.x + 9, g.y + 9); await p.mouse.down(); await p.mouse.move(g.x + 60, g.y + 30, { steps: 4 }); await p.mouse.up();
     const d = (await p.calls('dock')).map(x => x.what); assert(d.includes('drag') && d.includes('drop')); assert.equal((await p.calls('talk')).length, before); await p.close();
+  });
+  await test('dock: measured right from a window that is far too small', async () => {
+    const p = await open('dock.html', { width: 78, height: 60 }); await p.evaluate(() => window.__emit('dock', { out: true, edge: 'bottom' })); await p.waitForTimeout(250);
+    for (const v of [{ phase: 'error', text: 'Chưa nghe ra đoạn này.' }, { phase: 'error', text: 'Không nghe thấy tiếng.', mic: true }, { phase: 'listening', free: true }, { phase: 'loose', item: 5, why: 'Bạn đã chuyển sang app khác', text: 'Mai mình họp lúc 3 giờ nhé.' }]) {
+      await p.setViewportSize({ width: 78, height: 60 }); await p.evaluate(v => window.__emit('state', v), v); await p.waitForTimeout(60);
+      const s = (await p.calls('dock')).filter(d => d.what === 'size').at(-1); assert.equal(s.dpr, 1);
+      await p.setViewportSize({ width: s.x, height: s.y }); await p.waitForTimeout(60);
+      // every shadow has to end inside the window
+      const cut = await p.evaluate(() => [...document.querySelectorAll('.k,.pane')].filter(e => { const r = e.getBoundingClientRect(); return getComputedStyle(e).boxShadow.split(/,(?![^(]*\))/).filter(s => !s.includes('inset')).some(s => { const [x, y, b, g] = s.match(/-?[\d.]+px/g).map(parseFloat); return r.right + x + b + g > innerWidth + .5 || r.left + x - b - g < -.5 || r.top + y - b - g < -.5 || r.bottom + y + b + g > innerHeight + .5; }); }).map(e => e.textContent));
+      assert.deepEqual(cut, []); await p.shot('dock-tight');
+    }
+    await p.close();
+  });
+  await test('the window is asked to grow when Windows enlarges the page', async () => {
+    const p = await open('index.html', { width: 365, height: 626 }); assert.deepEqual((await p.calls('window'))[0], { what: 'fit', dpr: 1 }); await p.close();
+    const q = await open('index.html', { width: 420, height: 720 }); assert.equal((await q.calls('window')).length, 0); await q.close();
   });
   await test('no page errors', async () => assert.deepEqual(errors, []));
   await b.close(); srv.close();

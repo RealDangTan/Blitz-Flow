@@ -9,6 +9,8 @@ use tauri::{AppHandle, Emitter};
 struct Ui {
     /// As the page measured it, before screen scaling.
     size: (f64, f64),
+    /// How much larger the page draws than the screen's scaling says: the "Text size" setting of Windows.
+    zoom: f64,
     hold: Option<Instant>,
     /// Where on the button it was grabbed.
     drag: Option<(f64, f64)>,
@@ -16,7 +18,7 @@ struct Ui {
     /// Something changed; put the window where it belongs.
     moved: bool,
 }
-static UI: Mutex<Ui> = Mutex::new(Ui { size: (76.0, 52.0), hold: None, drag: None, dropped: false, moved: false });
+static UI: Mutex<Ui> = Mutex::new(Ui { size: (78.0, 60.0), zoom: 1.0, hold: None, drag: None, dropped: false, moved: false });
 
 pub fn state(v: &Value) {
     let secs = match v["phase"].as_str().unwrap_or("") {
@@ -30,13 +32,11 @@ pub fn state(v: &Value) {
     };
     lock(&UI).hold = Some(Instant::now() + Duration::from_secs_f64(secs));
 }
-pub fn size(w: f64, h: f64) {
+pub fn size(w: f64, h: f64, zoom: f64) {
     let mut u = lock(&UI);
-    let s = (w.clamp(20.0, 480.0), h.clamp(20.0, 480.0));
-    if s != u.size {
-        u.size = s;
-        u.moved = true;
-    }
+    u.size = (w.clamp(20.0, 480.0), h.clamp(20.0, 480.0));
+    u.zoom = if zoom.is_finite() { zoom.clamp(0.5, 4.0) } else { 1.0 };
+    u.moved = true;
 }
 pub fn refresh() {
     lock(&UI).moved = true;
@@ -73,7 +73,7 @@ fn cursor(app: &AppHandle) -> Option<(f64, f64)> {
 pub fn begin(app: &AppHandle, core: &Arc<Core>) {
     let b = os::browser(tauri::WebviewWindowBuilder::new(app, "dock", tauri::WebviewUrl::App("dock.html".into())))
         .title("BlitzFlow")
-        .inner_size(76.0, 52.0)
+        .inner_size(78.0, 60.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)
@@ -104,7 +104,7 @@ pub fn begin(app: &AppHandle, core: &Arc<Core>) {
             let Some(cur) = cursor(&app) else { continue };
             let (d, always) = { let s = core.store(); (s.settings.dock.clone(), s.settings.show_dock) };
             let Some(s) = screen(&d, &all) else { continue };
-            let (size, hold, grab, moved) = { let mut u = lock(&UI); (u.size, u.hold.is_some_and(|t| t > Instant::now()), u.drag, std::mem::take(&mut u.moved)) };
+            let (size, hold, grab, moved) = { let mut u = lock(&UI); ((u.size.0 * u.zoom, u.size.1 * u.zoom), u.hold.is_some_and(|t| t > Instant::now()), u.drag.map(|d| (d.0 * u.zoom, d.1 * u.zoom)), std::mem::take(&mut u.moved)) };
             let px = (size.0 * s.scale, size.1 * s.scale);
             if let Some(g) = grab {
                 let over = all.iter().find(|s| s.area.has(cur.0, cur.1)).unwrap_or(s);

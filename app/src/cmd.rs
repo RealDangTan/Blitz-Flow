@@ -152,10 +152,16 @@ fn talk(what: &str) -> R {
     let c = core()?;
     match what {
         "start" => c.start(Kind::Dictate, false),
-        "free" if !c.listening() => c.start(Kind::Dictate, true),
-        "free" => c.hands_free(),
+        "free" => {
+            if c.listening() { c.hands_free() } else { c.start(Kind::Dictate, true) }
+            // so the key ends it
+            os::listening(true);
+        }
         "stop" => c.stop(),
-        _ => c.cancel(),
+        _ => {
+            c.cancel();
+            os::listening(false);
+        }
     }
     Ok(())
 }
@@ -239,7 +245,7 @@ mod desk {
     use super::*;
     use tauri::Manager;
     #[tauri::command]
-    pub fn window(app: AppHandle, what: &str) {
+    pub fn window(app: AppHandle, what: &str, dpr: Option<f64>) {
         let w = app.get_webview_window("main");
         match (what, w) {
             ("min", Some(w)) => { w.minimize().ok(); }
@@ -250,14 +256,15 @@ mod desk {
                 w.destroy().ok();
             }
             ("open", _) => crate::open_main(&app),
+            ("fit", Some(w)) => crate::fit(&w, dpr.unwrap_or(1.0)),
             _ => {}
         }
     }
     #[tauri::command]
-    pub fn dock(what: &str, x: f64, y: f64) {
+    pub fn dock(win: tauri::WebviewWindow, what: &str, x: f64, y: f64, dpr: Option<f64>) {
         use crate::dock::*;
         match what {
-            "size" => size(x, y),
+            "size" => size(x, y, dpr.unwrap_or(1.0) / win.scale_factor().unwrap_or(1.0)),
             "drag" => drag(Some((x, y))),
             "drop" => drop_here(),
             "close" => release(),

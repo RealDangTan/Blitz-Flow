@@ -19,13 +19,15 @@ Viết bằng Rust. Nhận dạng tiếng nói bằng [TinyASR](https://github.c
 | Phím | Việc |
 |---|---|
 | Giữ `Caps Lock` | Nói, thả để dán |
+| Bấm `Caps Lock` hai lần | Nói không cần giữ, bấm lần nữa để dán |
+| Bấm `Caps Lock` một lần | Bật tắt chữ hoa như thường |
 | `Space` khi đang giữ, hoặc `Ctrl Win Space` | Rảnh tay |
 | `Esc` | Hủy |
 | `Alt Shift Z` | Dán lại câu cuối |
 | Giữ `Ctrl Win Alt` | Ra lệnh cho AI về đoạn đang bôi đen |
 | `Alt 1` tới `Alt 9` | Chạy mẫu viết lại trên đoạn đang bôi đen |
 
-macOS giữ `Option + Space`, Linux giữ `F9`.
+macOS dùng `Option + Space`, Linux dùng `F9`, cũng giữ hoặc bấm hai lần.
 
 ## Riêng tư
 

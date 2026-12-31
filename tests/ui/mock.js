@@ -14,7 +14,7 @@
   const models = [model('a/flash', 'Flash Lite', .06, 32, 90), model('b/nano', 'Nano', .02, 14, 60), model('c/big', 'Model Rất Dài Tên Để Thử Cắt Chữ Thinking', 1.4, 58, 40, true)];
   const emit = (n, v) => (L[n] ?? []).forEach(f => f({ payload: v }));
   const f = {
-    boot: () => ({ settings: structuredClone(settings), key, ...structuredClone(data), today: 1240, os: params.get('os') ?? 'windows', version: '0.1.4', missing: [], perms: { mic: false, access: false } }),
+    boot: () => ({ settings: structuredClone(settings), key, ...structuredClone(data), today: 1240, os: params.get('os') ?? 'windows', version: '0.1.5', missing: [], perms: { mic: false, access: false } }),
     set: ({ patch }) => structuredClone(Object.assign(settings, patch)),
     put: ({ what, list }) => { data[what] = list; },
     history: ({ q, skip, n }) => ({ items: hist.filter(i => (i.text + i.app).toLowerCase().includes(q.toLowerCase())).slice(skip, skip + n), today: hist.length ? 1240 : 0 }),

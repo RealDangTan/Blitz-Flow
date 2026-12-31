@@ -436,18 +436,17 @@ fn name(vk: u32) -> Option<String> {
         },
     })
 }
+fn code(k: &str) -> Option<VIRTUAL_KEY> {
+    (0x13..=0x91).find(|v| name(*v).as_deref() == Some(k)).map(|v| VIRTUAL_KEY(v as u16))
+}
 fn down(k: &str) -> bool {
-    let vk = match k {
-        "Ctrl" => VK_CONTROL,
-        "Alt" => VK_MENU,
-        "Shift" => VK_SHIFT,
-        "Win" => return held(VK_LWIN) || held(VK_RWIN),
-        _ => match (0x13..=0x91).find(|v| name(*v).as_deref() == Some(k)) {
-            Some(v) => VIRTUAL_KEY(v as u16),
-            None => return false,
-        },
-    };
-    held(vk)
+    match k {
+        "Ctrl" => held(VK_CONTROL),
+        "Alt" => held(VK_MENU),
+        "Shift" => held(VK_SHIFT),
+        "Win" => held(VK_LWIN) || held(VK_RWIN),
+        _ => code(k).is_some_and(held),
+    }
 }
 
 static KEYS: Mutex<Option<Machine>> = Mutex::new(None);
@@ -497,8 +496,10 @@ pub fn keys(binds: Binds, templates: u8, act: impl Fn(Action) + Send + 'static) 
     *crate::flow::lock(&OUT) = Some(tx);
     std::thread::spawn(move || {
         for a in rx {
-            if let Action::Tap(_) = &a {
-                press(&[(VK_CAPITAL, false), (VK_CAPITAL, true)]);
+            if let Action::Tap(k) = &a {
+                if let Some(k) = code(k) {
+                    press(&[(k, false), (k, true)]);
+                }
             } else {
                 // an unused key, so letting go of Win or Alt does not open a menu
                 if held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) {

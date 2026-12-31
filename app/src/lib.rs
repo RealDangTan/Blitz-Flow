@@ -12,6 +12,12 @@ use tauri::Emitter;
 #[cfg(desktop)]
 use tauri::Manager;
 
+/// The main window, before screen scaling. The page knows these numbers too (`fit` in app.js).
+#[cfg(desktop)]
+const WIDE: f64 = 420.0;
+#[cfg(desktop)]
+const TALL: f64 = 720.0;
+
 /// Opens the main window, or brings it forward. It is thrown away on close, which frees most of the memory.
 #[cfg(desktop)]
 pub fn open_main(app: &tauri::AppHandle) {
@@ -26,7 +32,7 @@ pub fn open_main(app: &tauri::AppHandle) {
     std::thread::spawn(move || {
         let r = os::browser(tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::App("index.html".into())))
             .title("BlitzFlow")
-            .inner_size(360.0, 640.0)
+            .inner_size(WIDE, TALL)
             .resizable(false)
             .maximizable(false)
             .fullscreen(false)
@@ -35,10 +41,30 @@ pub fn open_main(app: &tauri::AppHandle) {
             .center()
             .background_color(tauri::window::Color(11, 74, 61, 255))
             .build();
+        *flow::lock(&ZOOM) = 1.0;
         if let Err(e) = r {
             eprintln!("window: {e}");
         }
     });
+}
+
+/// How far the main page is zoomed out to fit a small screen.
+#[cfg(desktop)]
+static ZOOM: std::sync::Mutex<f64> = std::sync::Mutex::new(1.0);
+
+/// Makes the window as large as the page draws. Windows enlarges pages by its "Text size" setting but leaves windows alone.
+#[cfg(desktop)]
+pub fn fit(w: &tauri::WebviewWindow, dpr: f64) {
+    let mut zoom = flow::lock(&ZOOM);
+    let real = (dpr / *zoom).clamp(0.5, 8.0);
+    let room = w.current_monitor().ok().flatten().map_or((f64::MAX, f64::MAX), |m| (m.work_area().size.width as f64, m.work_area().size.height as f64));
+    let z = (room.0 / (WIDE * real)).min(room.1 / (TALL * real)).min(1.0);
+    if (z - *zoom).abs() > 0.004 {
+        w.set_zoom(z).ok();
+        *zoom = z;
+    }
+    w.set_size(tauri::PhysicalSize::new((WIDE * real * z).round() as u32, (TALL * real * z).round() as u32)).ok();
+    w.center().ok();
 }
 
 #[cfg(desktop)]
@@ -59,17 +85,27 @@ fn act(app: &tauri::AppHandle, a: blitz_core::hotkey::Action) {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn shortcuts(app: &tauri::AppHandle) {
-    use blitz_core::hotkey::{Action, Kind};
+    use blitz_core::hotkey::{Action, Binds, Kind, Machine};
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
     let Some(c) = flow::get() else { return };
     let binds = c.store().settings.binds.clone();
+    let begin = std::time::Instant::now();
     for (keys, a) in os::fixed(&binds) {
         let s = keys.iter().map(|k| if k == "Win" { "Super" } else { k }).collect::<Vec<_>>().join("+");
         let c = c.clone();
+        // the whole shortcut counts as one key, held or pressed twice
+        let one = |on| if on { vec!["key".to_string()] } else { vec!["-".to_string()] };
+        let command = a == Action::Start(Kind::Command);
+        let m = std::sync::Mutex::new(Machine::new(Binds { hold: one(!command), command: one(command), hands_free: one(false), paste_last: one(false) }));
         let r = app.global_shortcut().on_shortcut(s.as_str(), move |app, _, e| match (&a, e.state()) {
             (Action::HandsFree, ShortcutState::Pressed) => if c.listening() { c.stop() } else { c.start(Kind::Dictate, true) },
-            (Action::Start(k), ShortcutState::Pressed) => c.start(*k, false),
-            (Action::Start(_), ShortcutState::Released) => c.stop(),
+            (Action::Start(_), s) => {
+                let mut m = flow::lock(&m);
+                m.follow(c.listening());
+                let (todo, _) = m.key("key", s == ShortcutState::Pressed, begin.elapsed().as_millis() as u64);
+                drop(m);
+                todo.into_iter().for_each(|a| act(app, a));
+            }
             (Action::PasteLast, ShortcutState::Pressed) => act(app, Action::PasteLast),
             _ => {}
         });

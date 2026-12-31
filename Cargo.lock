@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "blitz-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "chrono",
  "flate2",
@@ -344,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "blitzflow"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "arboard",
  "blitz-core",

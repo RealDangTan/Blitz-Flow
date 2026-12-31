@@ -40,7 +40,7 @@ function Until($secs, $f) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.
 
 $env:BLITZFLOW_DATA = $data; $env:BLITZFLOW_MODELS = $Models; $env:BLITZFLOW_TEST_WAV = "$root/tests/audio/vi.wav"; $env:BLITZFLOW_TEST_PORT = '9222'
 $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr.txt"
-$t = Until 40 { [W]::Of($app.Id) -match '^36\dx64' -or [W]::Of($app.Id) -match '^\d{3}x\d{3} ' }
+$t = Until 40 { [W]::Of($app.Id) -match '^4[23]\dx7' -or [W]::Of($app.Id) -match '^\d{3}x\d{3} ' }
 # settings from before 0.1.3, when Vietnamese came with the app: it is fetched once more by itself
 $got = Until 90 { Test-Path "$data/models/vi.tzf" }
 Start-Sleep 3; Shot '1-main'
@@ -91,9 +91,18 @@ Check 'the clipboard survived all of it' ([Windows.Forms.Clipboard]::GetText() -
 0x12, 0x10, 0x5A | ForEach-Object { [W]::Key($_, $false) }; Start-Sleep -Milliseconds 80; 0x5A, 0x10, 0x12 | ForEach-Object { [W]::Key($_, $true) }
 $t = Until 6 { (Text 'TargetB').Length -gt 0 }; Check 'paste the last one again' ($t -ge 0) (Text 'TargetB')
 
+# 5b: two quick presses listen with no key held, one more ends it, and Caps Lock is as it was
+function Tap { [W]::Key(0x14, $false); Start-Sleep -Milliseconds 60; [W]::Key(0x14, $true) }
+Start-Sleep 2; $had = (Text 'TargetB').Length; $caps = [Console]::CapsLock
+Tap; Start-Sleep -Milliseconds 120; Tap; Start-Sleep 5; Shot '5b-twice'
+Check 'nothing is pasted while it still listens' ((Text 'TargetB').Length -eq $had) (Text 'TargetB')
+Tap; $t = Until 12 { (Text 'TargetB').Length -gt $had }
+Check 'two presses to talk, one more to paste' ($t -ge 0) (Text 'TargetB'); Start-Sleep 1
+Check 'Caps Lock is as it was' ([Console]::CapsLock -eq $caps) ([Console]::CapsLock)
+
 # 6: the button hides, and comes out only when the pointer is at its edge
 $a = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $small = '^(7\d|8\d|9\d|1[0-3]\d)x[4-9]\d at'
-[W]::SetCursorPos(300, 300) | Out-Null; $t = Until 20 { -not ([W]::Of($app.Id) -notmatch '^(16x16|3\d\dx6\d\d) at') }
+[W]::SetCursorPos(300, 300) | Out-Null; $t = Until 20 { -not ([W]::Of($app.Id) -notmatch '^(16x16|4\d\dx7\d\d) at') }
 Check 'the button hides by itself' ($t -ge 0) ([W]::Of($app.Id) -join '; ')
 [W]::SetCursorPos($a.Width / 2, $a.Bottom - 2) | Out-Null; $t = Until 4 { [bool]([W]::Of($app.Id) -match $small) }; Start-Sleep -Milliseconds 400; Shot '6-dock'
 Check 'the button comes out at its edge' ($t -ge 0) ([W]::Of($app.Id) -join '; ')
@@ -115,7 +124,7 @@ function Click($x, $y) { [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Mill
 [W]::SetCursorPos(3, [int](([W]::Of($app.Id) -match $small | Select-Object -First 1) -replace '.*,(-?\d+)$', '$1') + 26) | Out-Null; $t = Until 4 { [bool]([W]::Of($app.Id) -match $small) }
 if ((([W]::Of($app.Id) -match $small) | Select-Object -First 1) -match '(\d+)x(\d+) at (-?\d+),(-?\d+)') { Click ([int]$Matches[3] + 38) ([int]$Matches[4] + 26) }
 Start-Sleep 5; Shot '8-free'
-$w = [W]::Of($app.Id) -notmatch '^(16x16|3\d\dx6\d\d) at' | Select-Object -First 1
+$w = [W]::Of($app.Id) -notmatch '^(16x16|4\d\dx7\d\d) at' | Select-Object -First 1
 if ($w -match '(\d+)x(\d+) at (-?\d+),(-?\d+)') { Click ([int]$Matches[3] + [int]$Matches[1] - 36) ([int]$Matches[4] + 32) }
 $t = Until 10 { (Text 'TargetB').Length -gt $before }; Shot '9-free-pasted'
 Check 'clicking the button to talk and to stop' ($t -ge 0) "$w; $(Text 'TargetB')"
@@ -125,6 +134,14 @@ $ids | ForEach-Object { Get-Process -Id $_ -ErrorAction Ignore } | ForEach-Objec
 Check 'the app is still running' (-not $app.HasExited) $app.ExitCode
 Get-Content "$Out/stderr.txt" -ErrorAction Ignore | ForEach-Object { "     stderr: $_" }
 Stop-Process -Id $app.Id -ErrorAction Ignore
+
+# 8b: with larger text chosen in Windows the windows grow with their pages
+$acc = 'HKCU:\Software\Microsoft\Accessibility'; New-Item -Force $acc | Out-Null; Set-ItemProperty $acc TextScaleFactor 115 -Type DWord
+Start-Sleep 2; $app = Start-Process $Exe -PassThru; Start-Sleep 6
+Tap; Start-Sleep -Milliseconds 120; Tap; Start-Sleep 3; Shot '8b-large-text'
+Write-Host "     windows: $([W]::Of($app.Id) -join '; ')"
+node "$PSScriptRoot/fits.cjs"; if ($LASTEXITCODE) { $bad++ }
+Tap; Start-Sleep 3; Stop-Process -Id $app.Id -ErrorAction Ignore; Remove-ItemProperty $acc TextScaleFactor; Start-Sleep 2
 
 # 9: a newer version on the (local) release page is fetched, checked and installed by itself, and the app comes back
 if ($Setup) {

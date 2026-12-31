@@ -17,8 +17,8 @@ Bản thử. Nói thay gõ, nhận dạng ngay trên máy. Bộ cài kèm tiến
 **Đang dùng 0.1.0 hoặc 0.1.1 trên Android:** gỡ bản cũ rồi cài bản này một lần, vì hai bản đó ký bằng khóa tạm. Lịch sử trên điện thoại sẽ mất theo. Máy khác cài đè bình thường.
 
 **Dùng thế nào**
-- Windows: giữ `Caps Lock`, nói, thả. Chạm nhanh vẫn bật tắt chữ hoa.
-- macOS: giữ `Option + Space`. Linux: giữ `F9`.
+- Windows: giữ `Caps Lock`, nói, thả. Hoặc bấm hai lần rồi nói, bấm lần nữa để dán. Bấm một lần vẫn bật tắt chữ hoa.
+- macOS: `Option + Space`. Linux: `F9`. Cũng giữ hoặc bấm hai lần.
 - Android: chạm vào ô gõ chữ, nút BlitzFlow hiện cạnh bàn phím. Chạm để nói, chạm lại để viết.
 
 AI viết lại đang **tắt**. Bật ở Viết lại, AI, bằng khóa OpenRouter của bạn.
