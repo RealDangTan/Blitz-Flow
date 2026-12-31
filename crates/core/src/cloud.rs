@@ -105,8 +105,11 @@ impl Client {
             }
             let r = r?;
             let times: Vec<_> = r.times.iter().map(|(s, e)| (s + a, e + a)).collect();
-            let here: Vec<_> = said.iter().map(|&(s, e)| (s.max(a), e.min(b))).filter(|(s, e)| e > s).collect();
-            words.extend(place(&r.text, &times, if here.is_empty() { &[(a, b)] } else { &here }));
+            let mut here: Vec<_> = said.iter().map(|&(s, e)| (s.max(a), e.min(b))).filter(|(s, e)| e > s).collect();
+            if here.is_empty() {
+                here.push((a, b));
+            }
+            words.extend(place(&r.text, &times, &here));
         }
         asr::loudness(audio, &mut words);
         let mut t = Transcript { lang: String::new(), words };
