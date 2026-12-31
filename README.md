@@ -2,7 +2,9 @@
 
 <img src="docs/anh/cover.webp" alt="BlitzFlow. Hold a key. Talk. Let go, and it's typed. Speech to text on your own device, no internet needed." width="100%">
 
-<br><br>
+**See how BlitzFlow turns speech into text** · 48 seconds · Vietnamese · Sound on
+
+https://github.com/user-attachments/assets/a1729f2d-62e6-49c8-a03b-e5ab387ff8d1
 
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/RealDangTan)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/ledangtan53)
