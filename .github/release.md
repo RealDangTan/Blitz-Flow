@@ -1,9 +1,9 @@
 Bản thử. Nói thay gõ, nhận dạng ngay trên máy. Bộ cài kèm tiếng Anh; tiếng Việt và 65 thứ tiếng khác tải thêm trong app.
 
 **Mới:**
-- Bộ cài nhẹ còn khoảng một nửa. Chọn và tải thêm ngôn ngữ trong Cài đặt, Ngôn ngữ. Ai đang dùng tiếng Việt thì app tự tải lại.
-- Màn **Chi phí AI**: tiền OpenRouter hôm nay, tháng này, từ trước tới nay, và theo từng model.
-- Danh sách model hiện rõ model đang dùng. Menu chọn vẽ theo kiểu của app, khoảng cách các màn đều hơn.
+- Bấm phím nói hai lần để nói không cần giữ, bấm lần nữa để dán. Giữ rồi thả vẫn như cũ, bấm một lần vẫn là phím thường.
+- Cửa sổ trên máy tính rộng và cao hơn. Cửa sổ và nút nổi tự lớn theo cỡ chữ của Windows, chữ không còn bị cắt.
+- Bóng của nút nổi không còn bị cắt ngang.
 
 | Máy | Tải file | Lần mở đầu |
 |---|---|---|
