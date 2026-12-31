@@ -10,8 +10,9 @@ fn main() {
     let terms: Vec<String> = ["deploy", "GitHub", "TinyASR"].map(String::from).into();
     let go = |name: &str, t: Task, s: &str| {
         let at = Instant::now();
-        let r = c.run(&t, s, &terms, Duration::from_secs(30)).unwrap_or_else(|e| format!("ERROR {e}"));
-        println!("== {name} ({:.1?})\n< {s}\n> {r}\n", at.elapsed());
+        let mut paid = None;
+        let r = c.run(&t, s, &terms, Duration::from_secs(30), &mut paid).unwrap_or_else(|e| format!("ERROR {e}"));
+        println!("== {name} ({:.1?}, cost {paid:?})\n< {s}\n> {r}\n", at.elapsed());
     };
     let tidy = |tone, strong| Task::Tidy { tone, strong };
     let a = "ờ thì mai mình họp lúc 2 giờ à không 3 giờ nhé ừm nhớ mang cái file báo cáo với cả slide của anh";

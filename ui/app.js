@@ -98,7 +98,7 @@ const tongue = c => 'Tiếng ' + (NAMES[c] ?? c);
 /** "auto" and what it covers. */
 const listen = () => S.langs.length > 1 ? { auto: S.langs.length === 2 ? S.langs.map(c => NAMES[c]).join(', ') : `${S.langs.length} thứ tiếng`, ...Object.fromEntries(S.langs.map(c => [c, tongue(c)])) } : { auto: tongue(S.langs[0]) };
 let tongues = { all: [], loading: '', pct: 0, error: '' };
-on('settings', v => { S = v; });
+on('settings', v => { S = B.settings = v; if (page.name === 'home') news(); });
 on('langs', v => { const ended = tongues.loading && !v.loading; tongues = v; page.langs?.(ended); if (ended && v.error) toast(v.error); });
 const add = async code => { try { tongues = await call('langs', { what: 'add', code }); page.langs?.(); } catch (e) { fail(e); } };
 

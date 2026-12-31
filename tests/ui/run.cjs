@@ -52,6 +52,10 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     await p.evaluate(() => window.__emit('state', { phase: 'error', text: 'Không nghe thấy tiếng.', mic: true }));
     await p.getByRole('button', { name: 'Đổi micro' }).click(); await p.getByText('Giữ bản ghi âm').waitFor(); await p.close();
   });
+  await test('home: a language that finished loading shows up', async () => {
+    const p = await open('index.html?first&os=android'); await p.evaluate(() => window.__TAURI__.core.invoke('set', { patch: { welcomed: true } })); await p.getByRole('button', { name: 'Tiếng Anh, có sẵn' }).click(); await p.getByText('Để sau').click(); await p.locator('.pick').getByText('Tiếng Anh').waitFor();
+    await p.evaluate(() => window.__TAURI__.core.invoke('langs', { what: 'add', code: 'vi' })); await p.locator('.pick').getByText('Anh, Việt').waitFor(); await p.close();
+  });
   await test('history: search and paging', async () => {
     const p = await open(); await p.getByRole('button', { name: 'Mở toàn bộ lịch sử' }).click(); await p.locator('#find').waitFor(); await p.shot('history');
     await p.locator('ul').evaluate(e => { e.scrollTop = 1e6; }); await p.waitForTimeout(150);

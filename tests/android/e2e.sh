@@ -35,7 +35,10 @@ shot 2-app-ready
 adb shell input keyevent HOME; sleep 2; [ -z "$(box)" ]; check "no button without a keyboard" $? "$(box)"
 search; shot 3-keyboard
 [ -n "$(box)" ]; check "the button comes with the keyboard" $? "$(adb shell dumpsys input_method | grep -E 'mInputShown|mImeWindowVis')"
-tap; sleep 3; shot 4-listening; sleep 5
+tap; sleep 3
+# the search screen sometimes closes by itself just before the tap, which then lands on the home screen: that is not the app
+if ! adb shell dumpsys input_method | grep -q mInputShown=true; then echo "     the search box went away, once more"; shot 3-gone; search; tap; sleep 3; fi
+shot 4-listening; sleep 5
 T=3 tap; said 1; shot 5-written
 F=$(field); echo "     field:$F"; echo "$F" | grep -qi "$(cat tests/audio/vi.txt)"; check "the words are in the box" $? "$F"
 # leave while speaking: a card instead
