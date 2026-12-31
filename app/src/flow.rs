@@ -1,6 +1,6 @@
 //! One dictation from the first sound to text in the other app. Runs the same on every system.
 use crate::{mic, os};
-use blitz_core::{asr::{self, Engine, Transcript}, hotkey::Kind, llm::{self, Client, Task, Tone}, store::{self, Item, Store}, text};
+use blitz_core::{asr::{self, Engine, Transcript}, hotkey::Kind, llm::{self, Client, Task, Tone}, i18n, store::{self, Item, Store}, text, tr};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
@@ -41,6 +41,7 @@ static CORE: OnceLock<Arc<Core>> = OnceLock::new();
 /// Opens the one shared state. Later calls return the same.
 pub fn core(data: &Path, models: &Path) -> Arc<Core> {
     CORE.get_or_init(|| {
+        i18n::speak(os::vietnamese());
         let store = Store::open(data).or_else(|_| Store::open(std::env::temp_dir().join("BlitzFlow"))).expect("no folder to write to");
         let key = os::unseal(&std::fs::read(store.dir().join("key")).unwrap_or_default());
         let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models, data.join("models")), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), key: Mutex::new(key), meeting: Mutex::default(), emit: OnceLock::new() });
@@ -106,11 +107,11 @@ impl Core {
         let s = self.store().settings.clone();
         let key = lock(&self.key).clone();
         if !s.ai {
-            Err("Bật AI ở mục Viết lại để dùng phần này.")
+            Err(tr("This needs AI. Turn it on under Rewrite.", "Bật AI ở mục Viết lại để dùng phần này."))
         } else if key.is_empty() {
-            Err("Chưa có khóa OpenRouter. Thêm ở mục Viết lại.")
+            Err(tr("There is no OpenRouter key yet. Add one under Rewrite.", "Chưa có khóa OpenRouter. Thêm ở mục Viết lại."))
         } else if s.model.is_empty() {
-            Err("Chưa chọn model AI. Chọn ở mục Viết lại.")
+            Err(tr("No AI model is chosen. Choose one under Rewrite.", "Chưa chọn model AI. Chọn ở mục Viết lại."))
         } else {
             Ok(Client { base: llm_base(), key, model: s.model, think_off: s.think_off })
         }
@@ -128,7 +129,7 @@ impl Core {
     pub fn account(&self) -> Result<llm::Account, String> {
         let key = lock(&self.key).clone();
         if key.is_empty() {
-            return Err("Chưa có khóa OpenRouter.".into());
+            return Err(tr("There is no OpenRouter key yet.", "Chưa có khóa OpenRouter.").into());
         }
         llm::account(&llm_base(), &key)
     }
@@ -150,7 +151,7 @@ impl Core {
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c.run(id, kind, free, rx)));
             c.end(id);
             if r.is_err() {
-                c.phase(id, json!({"phase": "error", "text": "Có lỗi khi ghi. Thử nói lại."}));
+                c.phase(id, json!({"phase": "error", "text": tr("Something went wrong while recording. Try again.", "Có lỗi khi ghi. Thử nói lại.")}));
             }
         });
     }
@@ -237,11 +238,11 @@ impl Core {
         // from here a new dictation may begin while this one is still being written
         self.phase(id, json!({"phase": "writing"}));
         self.end(id);
-        let heard = brain.join().unwrap_or(Err("Bộ nhận dạng gặp lỗi.".into()));
+        let heard = brain.join().unwrap_or(Err(tr("Speech recognition failed.", "Bộ nhận dạng gặp lỗi.").into()));
         let peak = lock(&buf).iter().fold(0f32, |a, v| a.max(v.abs()));
         match heard {
             Err(e) => self.phase(id, json!({"phase": "error", "text": e})),
-            Ok((_, t)) if t.words.is_empty() && peak < 0.012 => self.phase(id, json!({"phase": "error", "text": lost.unwrap_or("Không nghe thấy tiếng.".into()), "mic": true})),
+            Ok((_, t)) if t.words.is_empty() && peak < 0.012 => self.phase(id, json!({"phase": "error", "text": lost.unwrap_or(tr("No sound was heard.", "Không nghe thấy tiếng.").into()), "mic": true})),
             Ok((audio, t)) if command => self.command(id, &to, &audio, t),
             Ok((audio, t)) => self.finish(id, &to, &audio, t),
         }
@@ -256,7 +257,7 @@ impl Core {
             crate::langs::wait(&want)?;
             let missing = c.engine.missing();
             if !missing.is_empty() {
-                return Err(format!("Thiếu file nhận dạng: {}. Cài lại BlitzFlow.", missing.join(", ")));
+                return Err(tr!("Speech files are missing: {}. Reinstall BlitzFlow.", "Thiếu file nhận dạng: {}. Cài lại BlitzFlow.", missing.join(", ")));
             }
             let copy = |from: usize| { let b = lock(&buf); b[from.min(b.len())..].to_vec() };
             // the language needs a couple of seconds of speech to be sure
@@ -358,7 +359,7 @@ impl Core {
         if text.is_empty() {
             let item = self.keep(Item { failed: true, ..base }, audio);
             self.say("history", json!(null));
-            return self.phase(id, json!({"phase": "error", "text": "Chưa nghe ra đoạn này.", "item": item}));
+            return self.phase(id, json!({"phase": "error", "text": tr("Couldn’t make that out.", "Chưa nghe ra đoạn này."), "item": item}));
         }
         self.deliver(id, to, text, ai, why, base, audio)
     }
@@ -377,9 +378,9 @@ impl Core {
         let mut v = json!({"phase": if loose { "loose" } else { "done" }, "item": item, "text": text, "words": words, "app": to.app, "ai": ai, "note": why, "own": to.own});
         if loose {
             v["why"] = match how {
-                os::Paste::Moved => "Bạn đã chuyển sang app khác",
-                os::Paste::Locked => "App này chạy quyền quản trị nên không dán được",
-                _ => "Chưa có ô nào để dán",
+                os::Paste::Moved => tr("You switched to another app", "Bạn đã chuyển sang app khác"),
+                os::Paste::Locked => tr("This app runs as administrator, so pasting is blocked", "App này chạy quyền quản trị nên không dán được"),
+                _ => tr("There is no text box to paste into", "Chưa có ô nào để dán"),
             }.into();
         }
         self.phase(id, v);
@@ -389,7 +390,7 @@ impl Core {
     fn command(&self, id: u64, to: &os::Target, audio: &[f32], t: Transcript) {
         let said = t.text();
         if said.is_empty() {
-            return self.phase(id, json!({"phase": "error", "text": "Chưa nghe ra lệnh."}));
+            return self.phase(id, json!({"phase": "error", "text": tr("Couldn’t make out the command.", "Chưa nghe ra lệnh.")}));
         }
         let picked = os::selection(to).unwrap_or_default();
         self.rewrite(id, to, &Task::Command(&said), &picked, Item { app: to.app.clone(), words: t.words.clone(), lang: t.lang.clone(), ..Default::default() }, audio)
@@ -413,7 +414,7 @@ impl Core {
             }
             let to = os::target();
             let Some(picked) = os::selection(&to).filter(|s| !s.trim().is_empty()) else {
-                return c.phase(id, json!({"phase": "error", "text": "Bôi đen chữ trước rồi bấm lại."}));
+                return c.phase(id, json!({"phase": "error", "text": tr("Select some text first, then press again.", "Bôi đen chữ trước rồi bấm lại.")}));
             };
             c.phase(id, json!({"phase": "writing", "name": t.name}));
             c.rewrite(id, &to, &Task::Template(&t.what), &picked, Item { app: to.app.clone(), ..Default::default() }, &[]);
@@ -432,7 +433,7 @@ impl Core {
             c.store().edit(item, |i| i.loose = !ok && i.loose).ok();
             c.say("history", json!(null));
             let n = text.split_whitespace().count();
-            c.phase(id, if ok { json!({"phase": "done", "item": item, "text": text, "words": n, "app": to.app}) } else { json!({"phase": "loose", "item": item, "text": text, "words": n, "why": "Chưa có ô nào để dán"}) });
+            c.phase(id, if ok { json!({"phase": "done", "item": item, "text": text, "words": n, "app": to.app}) } else { json!({"phase": "loose", "item": item, "text": text, "words": n, "why": tr("There is no text box to paste into", "Chưa có ô nào để dán")}) });
         });
     }
 
@@ -440,14 +441,14 @@ impl Core {
     pub fn retry(&self, item: u64) -> Result<(), String> {
         let (p, app, want, langs, hot, failed) = {
             let s = self.store();
-            let i = s.history.iter().find(|i| i.id == item).ok_or("Không còn câu này.")?;
+            let i = s.history.iter().find(|i| i.id == item).ok_or(tr("This text is no longer here.", "Không còn câu này."))?;
             (s.audio(item), i.app.clone(), s.settings.lang.clone(), s.settings.langs.clone(), s.hot(), i.failed)
         };
-        let x = asr::level(&blitz_core::wav::read(&p).map_err(|_| "Bản ghi âm không còn.")?);
+        let x = asr::level(&blitz_core::wav::read(&p).map_err(|_| tr("The recording is no longer here.", "Bản ghi âm không còn."))?);
         let t = self.engine.transcribe(&x, &want, &langs, &hot)?;
         let (text, ai, why) = self.polish(&t, &app);
         if text.is_empty() {
-            return Err("Vẫn chưa nghe ra. Thử nói lại gần micro hơn.".into());
+            return Err(tr("Still couldn’t make it out. Try again closer to the microphone.", "Vẫn chưa nghe ra. Thử nói lại gần micro hơn.").into());
         }
         self.store().edit(item, |i| {
             (i.text, i.ai, i.words, i.lang) = (text, ai, t.words, t.lang);

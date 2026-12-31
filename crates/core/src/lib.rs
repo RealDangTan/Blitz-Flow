@@ -2,6 +2,7 @@
 pub mod asr;
 pub mod dock;
 pub mod hotkey;
+pub mod i18n;
 pub mod llm;
 pub mod meeting;
 pub mod store;
@@ -9,3 +10,4 @@ pub mod text;
 pub mod packs;
 pub mod update;
 pub mod wav;
+pub use i18n::tr;

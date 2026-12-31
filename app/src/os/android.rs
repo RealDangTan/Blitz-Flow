@@ -1,7 +1,8 @@
 //! Android: the Kotlin side (Native.kt) owns the microphone, the button and the text field; this only talks to it.
 use super::{Paste, Target};
+use blitz_core::{i18n, tr};
 use jni::objects::{GlobalRef, JClass, JObject, JShortArray, JString, JValue};
-use jni::sys::{jint, jlong};
+use jni::sys::{jboolean, jint, jlong};
 use jni::{JNIEnv, JavaVM};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -49,6 +50,16 @@ fn ask(name: &str) -> String {
     call(name, "()Ljava/lang/String;", &[], text).unwrap_or_default()
 }
 
+/// The language the phone is set to.
+pub fn vietnamese() -> bool {
+    ask("phoneLanguage") == "vi"
+}
+/// The language of our screens, for the button.
+#[unsafe(no_mangle)]
+extern "system" fn Java_vn_blitz_flow_Native_vietnamese(_: JNIEnv, _: JObject) -> jboolean {
+    i18n::vi().into()
+}
+
 pub fn target() -> Target {
     let a = ask("front");
     if a.is_empty() { Target { app: "BlitzFlow".into(), win: 1, own: true } } else { Target { app: a, win: 1, own: false } }
@@ -76,7 +87,7 @@ pub fn tell(name: &str, v: &Value) {
 }
 pub fn mic_start(sink: crate::mic::Sink) -> Result<(), String> {
     *crate::flow::lock(&SINK) = Some(sink);
-    let e = call("micStart", "()Ljava/lang/String;", &[], text).unwrap_or("Không mở được micro.".into());
+    let e = call("micStart", "()Ljava/lang/String;", &[], text).unwrap_or(tr("Could not open the microphone.", "Không mở được micro.").into());
     if e.is_empty() { Ok(()) } else { Err(e) }
 }
 pub fn mic_stop() {
@@ -157,7 +168,7 @@ pub fn idle() -> u64 {
 }
 /// Android asks the user; what they answer comes back through `Native.installed`.
 pub fn install(apk: &std::path::Path, _: bool) -> Result<(), String> {
-    let e = call("install", "(Ljava/lang/String;)Ljava/lang/String;", &[&apk.to_string_lossy()], text).unwrap_or("Không mở được bộ cài.".into());
+    let e = call("install", "(Ljava/lang/String;)Ljava/lang/String;", &[&apk.to_string_lossy()], text).unwrap_or(tr("Could not open the installer.", "Không mở được bộ cài.").into());
     if e.is_empty() { Ok(()) } else { Err(e) }
 }
 pub fn browse(_: &str) -> Result<(), String> {

@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
+import vn.blitz.flow.Native.tr
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -49,14 +50,14 @@ class Bubble(c: Context) : LinearLayout(c) {
     orientation = HORIZONTAL
     when (phase) {
       "listening" -> {
-        addView(Key(120, 48, YELLOW, "Dừng và viết") { k, w, h -> wave(k, w, h) }.drags())
-        gap(); addView(Key(48, 48, CORAL, "Hủy") { k, w, h -> cross(k, w, h) }.taps { onCancel() })
+        addView(Key(120, 48, YELLOW, tr("Stop and write", "Dừng và viết")) { k, w, h -> wave(k, w, h) }.drags())
+        gap(); addView(Key(48, 48, CORAL, tr("Cancel", "Hủy")) { k, w, h -> cross(k, w, h) }.taps { onCancel() })
       }
-      "writing" -> addView(Key(56, 48, IVORY, "Đang viết") { k, w, h -> mark(k, w, h, ink, true) })
-      "done", "copied" -> addView(Key(56, 48, IVORY, "Xong") { k, w, h -> check(k, w, h) })
+      "writing" -> addView(Key(56, 48, IVORY, tr("Writing", "Đang viết")) { k, w, h -> mark(k, w, h, ink, true) })
+      "done", "copied" -> addView(Key(56, 48, IVORY, tr("Done", "Xong")) { k, w, h -> check(k, w, h) })
       "error" -> addView(card(s.optString("text"), false))
       "loose" -> addView(card(s.optString("text"), true))
-      else -> addView(Key(48, 44, GREEN, "Bấm để nói") { k, w, h -> mark(k, w, h, 0xFFF3F6EC.toInt(), false) }.drags())
+      else -> addView(Key(48, 44, GREEN, tr("Tap to talk", "Bấm để nói")) { k, w, h -> mark(k, w, h, 0xFFF3F6EC.toInt(), false) }.drags())
     }
   }
   private fun gap() = addView(View(context), LayoutParams(px(6), 1))
@@ -67,11 +68,11 @@ class Bubble(c: Context) : LinearLayout(c) {
     orientation = VERTICAL
     background = Face(if (buttons) IVORY else CORAL, 20 * dp)
     setPadding(px(18), px(14), px(16), px(14))
-    if (buttons) addView(TextView(context).apply { this.text = "Chưa có ô nào để viết vào"; setTextColor(0xFF46605A.toInt()); textSize = 13f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) })
+    if (buttons) addView(TextView(context).apply { this.text = tr("There was no text box to write in", "Chưa có ô nào để viết vào"); setTextColor(0xFF46605A.toInt()); textSize = 13f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) })
     val t = TextView(context).apply { this.text = text; setTextColor(ink); textSize = if (buttons) 17f else 15f; setPadding(0, px(4), 0, px(if (buttons) 10 else 2)) }
     addView(object : ScrollView(context) { override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(px(170), MeasureSpec.AT_MOST)) }.apply { addView(t) }, LayoutParams(px(if (buttons) 280 else 220), LayoutParams.WRAP_CONTENT))
     if (buttons) addView(LinearLayout(context).apply {
-      addView(word("Sao chép", GREEN, 0xFFF3F6EC.toInt()) { onCopy() }); addView(View(context), LayoutParams(px(8), 1)); addView(word("Đóng", 0, ink) { onClose() })
+      addView(word(tr("Copy", "Sao chép"), GREEN, 0xFFF3F6EC.toInt()) { onCopy() }); addView(View(context), LayoutParams(px(8), 1)); addView(word(tr("Close", "Đóng"), 0, ink) { onClose() })
     })
   }
   private fun word(t: String, face: Int, color: Int, f: () -> Unit) = TextView(context).apply {

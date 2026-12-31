@@ -1,5 +1,5 @@
 //! Speech to words with TinyASR: works out the language, decodes while you speak, and checks for dropped speech.
-use crate::packs::{self, PACKS, Pack};
+use crate::{packs::{self, PACKS, Pack}, tr};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -67,12 +67,12 @@ impl Engine {
         packs::of(lang).is_some_and(|p| self.file(p).is_some())
     }
     pub fn models(&self, lang: &str) -> Result<Arc<Models>, String> {
-        let p = packs::of(lang).ok_or("Không có ngôn ngữ này.")?;
+        let p = packs::of(lang).ok_or(tr("There is no such language.", "Không có ngôn ngữ này."))?;
         let mut g = self.loaded.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(m) = g.get(p.file) {
             return Ok(m.clone());
         }
-        let f = self.file(p).ok_or("Chưa tải ngôn ngữ này. Mở Cài đặt, Ngôn ngữ.")?;
+        let f = self.file(p).ok_or(tr("This language is not downloaded yet. Open Settings, Spoken languages.", "Chưa tải ngôn ngữ này. Mở Cài đặt, Ngôn ngữ."))?;
         let mut m = Models::load_file(f, self.base.join("silero_vad.onnx")).map_err(|e| format!("{}: {e}", p.name()))?;
         m.set_threads(self.threads);
         m.set_para_file(Some(&self.base.join("tinypar.tpar"))).ok();

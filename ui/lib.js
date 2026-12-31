@@ -3,6 +3,12 @@ const T = window.__TAURI__;
 export const call = (name, args = {}) => T.core.invoke(name, args);
 export const on = (name, f) => T.event.listen(name, e => f(e.payload));
 
+let vi = navigator.language.startsWith('vi');
+/** What people read is in English or Vietnamese. Both texts stand side by side where they are used, so neither is forgotten. */
+export const tr = (en, viet) => vi ? viet : en;
+/** Takes the language from the settings, "en" or "vi". */
+export function speak(ui) { vi = ui === 'vi'; document.documentElement.lang = ui; }
+
 /** h('button', {class, onclick}, child, ...) builds an element. Text is always text, never markup. */
 export function h(tag, a = {}, ...kids) {
   const e = document.createElement(tag);
@@ -40,4 +46,7 @@ export function mark(size = 20, fill = '#FFE23D', live = false) {
   return t.content.firstChild;
 }
 export const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-export const num = n => n.toLocaleString('vi-VN');
+export const num = n => n.toLocaleString(tr('en-US', 'vi-VN'));
+/** A number that already is text, with the right decimal mark. */
+export const dec = s => tr(s, s.replace('.', ','));
+export const count = n => tr(n === 1 ? '1 word' : `${num(n)} words`, `${num(n)} từ`);

@@ -1,4 +1,5 @@
 //! Sound in: the microphone, or what the computer is playing. Always 16 kHz mono.
+use blitz_core::tr;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
@@ -63,10 +64,10 @@ mod device {
 
     fn say(e: &Error) -> String {
         match e.kind() {
-            ErrorKind::PermissionDenied => "Máy chưa cho BlitzFlow dùng micro.".into(),
-            ErrorKind::DeviceNotAvailable | ErrorKind::HostUnavailable => "Không thấy micro nào.".into(),
-            ErrorKind::DeviceBusy => "App khác đang giữ micro.".into(),
-            _ => format!("Không mở được micro ({e})."),
+            ErrorKind::PermissionDenied => tr("BlitzFlow is not allowed to use the microphone.", "Máy chưa cho BlitzFlow dùng micro.").into(),
+            ErrorKind::DeviceNotAvailable | ErrorKind::HostUnavailable => tr("No microphone was found.", "Không thấy micro nào.").into(),
+            ErrorKind::DeviceBusy => tr("Another app is using the microphone.", "App khác đang giữ micro.").into(),
+            _ => tr!("Could not open the microphone ({e}).", "Không mở được micro ({e})."),
         }
     }
 
@@ -99,13 +100,13 @@ mod device {
         let (d, c) = match &from {
             // an output device opened for input gives what it is playing
             From::Computer => {
-                let d = h.default_output_device().ok_or("Không thấy loa để ghi tiếng bên kia.")?;
+                let d = h.default_output_device().ok_or(tr("No speakers were found, so the other side can’t be recorded.", "Không thấy loa để ghi tiếng bên kia."))?;
                 let c = d.default_output_config().map_err(|e| say(&e))?;
                 (d, c)
             }
             From::Mic(name) => {
                 let named = if name.is_empty() { None } else { h.input_devices().ok().and_then(|mut l| l.find(|d| d.description().is_ok_and(|x| x.name() == name))) };
-                let d = named.or_else(|| h.default_input_device()).ok_or("Không thấy micro nào.")?;
+                let d = named.or_else(|| h.default_input_device()).ok_or(tr("No microphone was found.", "Không thấy micro nào."))?;
                 let c = d.default_input_config().map_err(|e| say(&e))?;
                 (d, c)
             }
@@ -119,7 +120,7 @@ mod device {
             SampleFormat::U16 => build::<u16>(&d, c, sink, lost),
             SampleFormat::I8 => build::<i8>(&d, c, sink, lost),
             SampleFormat::U8 => build::<u8>(&d, c, sink, lost),
-            _ => return Err("Micro dùng định dạng lạ, hãy chọn micro khác.".into()),
+            _ => return Err(tr("This microphone uses an unknown format. Choose another one.", "Micro dùng định dạng lạ, hãy chọn micro khác.").into()),
         }
         .map_err(|e| say(&e))?;
         s.play().map_err(|e| say(&e))?;
@@ -141,7 +142,7 @@ mod device {
                 up.send(Err(e)).ok();
             }
         });
-        ready.recv_timeout(Duration::from_secs(4)).map_err(|_| "Micro không phản hồi.".to_string())??;
+        ready.recv_timeout(Duration::from_secs(4)).map_err(|_| tr("The microphone does not respond.", "Micro không phản hồi."))??;
         Ok(Mic { _stop: stop, lost })
     }
 }
@@ -154,7 +155,7 @@ mod device {
     }
     pub fn open(from: From, sink: Sink) -> Result<Mic, String> {
         if matches!(from, From::Computer) {
-            return Err("Android không cho ghi tiếng của app khác.".into());
+            return Err(tr("Android doesn’t let apps record each other.", "Android không cho ghi tiếng của app khác.").into());
         }
         let (stop, wait) = mpsc::channel::<()>();
         crate::os::mic_start(sink)?;

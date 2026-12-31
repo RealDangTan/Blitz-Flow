@@ -1,5 +1,5 @@
 //! A meeting is two recordings, the microphone and what the computer plays, merged into one conversation.
-use crate::asr::Word;
+use crate::{asr::Word, tr};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -9,10 +9,20 @@ pub struct Line {
     pub text: String,
 }
 
+/// Up to 0.1.5 the Vietnamese names themselves were saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Who {
+    #[serde(alias = "Bạn")]
+    Me,
+    #[serde(alias = "Bên kia")]
+    Them,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Todo {
     pub text: String,
-    pub who: String,
+    pub who: Who,
     #[serde(default)]
     pub done: bool,
 }
@@ -21,6 +31,7 @@ pub struct Todo {
 #[serde(default)]
 pub struct Meeting {
     pub id: u64,
+    /// Empty until the AI names it; the screens then go by the time of day.
     pub title: String,
     pub secs: f32,
     pub lines: Vec<Line>,
@@ -35,6 +46,14 @@ pub struct Meeting {
 }
 
 const SLICES: usize = 36;
+
+/// The two sides, as the transcript for the AI calls them.
+pub fn me() -> &'static str {
+    tr("You", "Bạn")
+}
+pub fn them() -> &'static str {
+    tr("Them", "Bên kia")
+}
 
 fn slices(w: &[Word], secs: f32) -> Vec<f32> {
     let mut o = vec![0.0; SLICES];
@@ -69,14 +88,14 @@ impl Meeting {
         self.lines = lines.into_iter().map(|l| l.0).collect();
     }
     pub fn transcript(&self) -> String {
-        self.lines.iter().map(|l| format!("[{}:{:02}] {}: {}", l.at as u32 / 60, l.at as u32 % 60, if l.me { "Bạn" } else { "Bên kia" }, l.text)).collect::<Vec<_>>().join("\n")
+        self.lines.iter().map(|l| format!("[{}:{:02}] {}: {}", l.at as u32 / 60, l.at as u32 % 60, if l.me { me() } else { them() }, l.text)).collect::<Vec<_>>().join("\n")
     }
     pub fn apply(&mut self, v: &serde_json::Value) {
         if let Some(t) = v["title"].as_str().filter(|t| !t.trim().is_empty()) {
             self.title = t.trim().chars().take(60).collect();
         }
         self.summary = v["summary"].as_str().unwrap_or("").trim().into();
-        self.todos = v["todos"].as_array().into_iter().flatten().filter_map(|t| Some(Todo { text: t["text"].as_str()?.trim().into(), who: if t["who"] == "Bên kia" { "Bên kia" } else { "Bạn" }.into(), done: false })).collect();
+        self.todos = v["todos"].as_array().into_iter().flatten().filter_map(|t| Some(Todo { text: t["text"].as_str()?.trim().into(), who: if matches!(t["who"].as_str(), Some("Them" | "Bên kia")) { Who::Them } else { Who::Me }, done: false })).collect();
     }
 }
 
@@ -93,9 +112,9 @@ mod tests {
         let l: Vec<_> = m.lines.iter().map(|l| (l.me, l.text.as_str())).collect();
         assert_eq!(l, [(true, "chào anh"), (false, "chào em,"), (false, "làm nhé"), (true, "vâng"), (true, "được")]);
         assert_eq!(m.me.len(), 36);
-        assert!(m.transcript().starts_with("[0:00] Bạn: chào anh\n[0:02] Bên kia: chào em,"));
-        m.apply(&serde_json::json!({"title": "Họp", "summary": "Xong.", "todos": [{"text": "Gửi", "who": "Bên kia"}, {"who": "x"}]}));
-        assert_eq!((m.title.as_str(), m.todos.len()), ("Họp", 1));
+        assert!(m.transcript().starts_with("[0:00] You: chào anh\n[0:02] Them: chào em,"));
+        m.apply(&serde_json::json!({"title": "Họp", "summary": "Xong.", "todos": [{"text": "Gửi", "who": "Them"}, {"who": "x"}]}));
+        assert_eq!((m.title.as_str(), m.todos.len(), m.todos[0].who), ("Họp", 1, Who::Them));
         m.fill(&[], &[], 0.0);
         assert!(m.lines.is_empty());
     }

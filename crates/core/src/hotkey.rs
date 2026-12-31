@@ -1,4 +1,5 @@
 //! Which key presses mean something. The system layer feeds every key in and is told what to do and what to swallow.
+use crate::tr;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -48,12 +49,12 @@ impl Binds {
         let modifier = |k: &String| matches!(k.as_str(), "Ctrl" | "Alt" | "Shift" | "Win");
         let alone = |k: &String| k == "CapsLock" || k == "Pause" || k == "ScrollLock" || k == "Insert" || (k.len() > 1 && k.starts_with('F') && k[1..].parse::<u8>().is_ok());
         match keys {
-            [] => Err("Chưa có phím nào"),
+            [] => Err(tr("No keys yet", "Chưa có phím nào")),
             [k] if alone(k) => Ok(()),
-            [_] => Err("Phím này dùng để gõ chữ, hãy thêm Ctrl, Alt hoặc Win"),
-            _ if keys.contains(&"Esc".into()) => Err("Esc dùng để hủy"),
+            [_] => Err(tr("This key is for typing. Add Ctrl, Alt or Win", "Phím này dùng để gõ chữ, hãy thêm Ctrl, Alt hoặc Win")),
+            _ if keys.contains(&"Esc".into()) => Err(tr("Esc is for cancelling", "Esc dùng để hủy")),
             _ if keys.iter().any(|k| modifier(k) && k != "Shift") || keys.iter().any(alone) => Ok(()),
-            _ => Err("Cần có Ctrl, Alt hoặc Win"),
+            _ => Err(tr("Ctrl, Alt or Win has to be one of the keys", "Cần có Ctrl, Alt hoặc Win")),
         }
     }
 }

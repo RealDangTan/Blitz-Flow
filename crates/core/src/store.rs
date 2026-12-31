@@ -1,6 +1,6 @@
 //! Everything the app remembers: three small files in one folder. History is one line per dictation, so saving a new
 //! one never rewrites the old ones.
-use crate::{asr::{AUTO, Word}, dock::Dock, hotkey::Binds, llm::Tone, meeting::Meeting, text::{Pair, Rules}};
+use crate::{asr::{AUTO, Word}, dock::Dock, hotkey::Binds, i18n, llm::Tone, meeting::Meeting, text::{Pair, Rules}, tr};
 use chrono::{Days, Local, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
@@ -16,6 +16,8 @@ pub struct Template {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// What the screens are written in, "en" or "vi". Empty only until the app has started once.
+    pub ui: String,
     /// "auto", or one of `langs`.
     pub lang: String,
     /// The languages the user speaks. Empty only until the app has started once.
@@ -48,10 +50,33 @@ pub struct Settings {
     pub tried: String,
 }
 
+/// What a new user finds, in English and in Vietnamese.
+const TEMPLATES: [[(&str, &str); 2]; 3] = [
+    [("Polish the text", "Make it clear, correct and concise. Keep the meaning."), ("Trau chuốt", "Sửa câu cho gọn và đúng, giữ nguyên ý.")],
+    [("Turn into a prompt", "Turn these loose thoughts into a clear request for an AI."), ("Thành prompt", "Biến ý nói lộn xộn thành yêu cầu rõ ràng cho AI.")],
+    [("Translate to English", "Translate into natural English. Keep names as they are."), ("Dịch sang tiếng Anh", "Dịch tự nhiên sang tiếng Anh, giữ nguyên tên riêng.")],
+];
+fn template((name, what): (&str, &str)) -> Template {
+    Template { name: name.into(), what: what.into() }
+}
+
+impl Settings {
+    /// Puts everything people read into the language of `ui`, with the templates they never changed.
+    pub fn speak(&mut self) {
+        let vi = self.ui == "vi";
+        i18n::speak(vi);
+        for t in &mut self.templates {
+            if let Some(both) = TEMPLATES.iter().find(|b| b.iter().any(|x| *t == template(*x))) {
+                *t = template(both[vi as usize]);
+            }
+        }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
-        let t = |a: &str, b: &str| Template { name: a.into(), what: b.into() };
         Self {
+            ui: String::new(),
             lang: AUTO.into(),
             langs: vec![],
             mic: String::new(),
@@ -64,7 +89,7 @@ impl Default for Settings {
             model: String::new(),
             think_off: false,
             tones: BTreeMap::new(),
-            templates: vec![t("Trau chuốt", "Sửa câu cho gọn và đúng, giữ nguyên ý."), t("Thành prompt", "Biến ý nói lộn xộn thành yêu cầu rõ ràng cho AI."), t("Dịch sang tiếng Anh", "Dịch tự nhiên sang tiếng Anh, giữ nguyên tên riêng.")],
+            templates: TEMPLATES.map(|b| template(b[i18n::vi() as usize])).into(),
             autostart: false,
             audio_days: 7,
             text_days: 0,
@@ -145,7 +170,7 @@ pub struct Stats {
     pub days: Vec<(NaiveDate, u32)>,
     pub per_minute: u32,
     pub streak: u32,
-    /// Share of the words in percent, at most the top three and "Khác".
+    /// Share of the words in percent, at most the top three and "Other".
     pub apps: Vec<(String, u32)>,
 }
 
@@ -159,11 +184,6 @@ pub struct Store {
 
 pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
-}
-
-/// Hour of the day here, 0 to 23.
-pub fn hour() -> u32 {
-    chrono::Timelike::hour(&Local::now())
 }
 
 pub fn today() -> NaiveDate {
@@ -194,16 +214,34 @@ fn load<T: DeserializeOwned + Default>(p: &Path) -> T {
 }
 
 impl Store {
+    /// A new user reads the language `i18n` is set to by now, the system's.
     pub fn open(dir: impl AsRef<Path>) -> std::io::Result<Self> {
         let dir = dir.as_ref().to_path_buf();
         std::fs::create_dir_all(dir.join("audio"))?;
+        let mut settings: Settings = load(&dir.join("settings.json"));
+        if settings.ui.is_empty() {
+            // up to 0.1.5 every screen was Vietnamese: whoever used it then and speaks Vietnamese keeps it
+            let s = &settings;
+            let old = s.welcomed && (s.langs.iter().any(|l| l == "vi") || s.langs.is_empty() && s.lang != "en");
+            settings.ui = if old || i18n::vi() { "vi" } else { "en" }.into();
+        }
+        settings.speak();
         let mut data: Data = load(&dir.join("data.json"));
-        for m in data.meetings.iter_mut().filter(|m| m.busy) {
-            m.busy = false;
-            m.error = "App đã tắt trước khi viết xong cuộc họp này.".into();
+        for m in &mut data.meetings {
+            if m.busy {
+                m.busy = false;
+                m.error = tr("BlitzFlow was closed before this meeting was written down.", "App đã tắt trước khi viết xong cuộc họp này.").into();
+            }
+            // also up to 0.1.5: what the screens now say by themselves, in either language
+            if ["Cuộc họp sáng", "Cuộc họp trưa", "Cuộc họp chiều", "Cuộc họp tối"].contains(&m.title.as_str()) {
+                m.title.clear();
+            }
+            if m.error == "Không nghe thấy ai nói." {
+                m.error.clear();
+            }
         }
         let history = std::fs::read_to_string(dir.join("history.jsonl")).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
-        Ok(Self { settings: load(&dir.join("settings.json")), data, history, dir })
+        Ok(Self { settings, data, history, dir })
     }
     pub fn dir(&self) -> &Path {
         &self.dir
@@ -321,7 +359,7 @@ impl Store {
         apps.retain(|a| a.1 > 0);
         let rest = 100u32.saturating_sub(apps.iter().map(|a| a.1).sum());
         if rest > 0 && total > 0 {
-            apps.push(("Khác".into(), rest));
+            apps.push((tr("Other", "Khác").into(), rest));
         }
         // a day that has only just begun does not break the run
         let used = |d: &NaiveDate| self.data.days.get(d).is_some_and(|x| x.words > 0);

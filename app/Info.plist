@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>NSMicrophoneUsageDescription</key><string>BlitzFlow nghe bạn nói để viết thành chữ, ngay trên máy.</string>
-<key>NSAudioCaptureUsageDescription</key><string>BlitzFlow ghi tiếng bên kia khi bạn ghi cuộc họp.</string>
+<key>NSMicrophoneUsageDescription</key><string>BlitzFlow listens while you talk and turns it into text, right on this Mac.</string>
+<key>NSAudioCaptureUsageDescription</key><string>BlitzFlow records the other side when you record a meeting.</string>
 </dict></plist>

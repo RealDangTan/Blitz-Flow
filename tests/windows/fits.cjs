@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   for (const p of b.contexts().flatMap(c => c.pages())) {
     const dock = p.url().includes('dock.html');
     if (own) {
-      const t = dock || await p.locator('#legend').textContent(), ok = dock || t === 'Bấm để xong';
+      const t = dock || await p.locator('#legend').textContent(), ok = dock || t === 'Press to finish';
       if (!dock) console.log(`${ok ? 'ok  ' : 'FAIL'} two presses work in the app's own window: ${t}`); if (!ok) bad++; continue;
     }
     const s = await p.evaluate(() => { const e = document.getElementById('box'); return { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, bw: e?.offsetWidth, bh: e?.offsetHeight }; });

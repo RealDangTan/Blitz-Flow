@@ -46,7 +46,7 @@ class FlowService : AccessibilityService() {
     touches()
     self = this
     // unpacking the models the first time takes a moment
-    thread { Native.start(this); Native.tellPerms(); main.post(::refresh) }
+    thread { Native.start(this); Native.tellPerms(); main.post { set(state) } }
   }
   override fun onUnbind(i: Intent?): Boolean {
     self = null
@@ -79,6 +79,8 @@ class FlowService : AccessibilityService() {
 
   private fun place() {
     val screen = wm.maximumWindowMetricsCompat()
+    // the language may have changed while it was away
+    if (!added) bubble.show(state)
     bubble.measure(0, 0)
     val w = bubble.measuredWidth; val h = bubble.measuredHeight
     val floor = if (keyboard.height() > 0 && windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) keyboard.top else screen.height() - (48 * dp).toInt()

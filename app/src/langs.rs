@@ -1,6 +1,6 @@
 //! Adding and removing languages. One download at a time.
 use crate::flow::{Core, lock};
-use blitz_core::{asr::AUTO, packs};
+use blitz_core::{asr::AUTO, packs, tr};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
@@ -28,7 +28,7 @@ fn enable(c: &Core, code: &str) -> Result<(), String> {
     let mut s = c.store();
     if !s.settings.langs.iter().any(|l| l == code) {
         s.settings.langs.push(code.into());
-        s.save_settings().map_err(|e| format!("Không lưu được ({e})."))?;
+        s.save_settings().map_err(|e| tr!("Could not save ({e}).", "Không lưu được ({e})."))?;
     }
     let n = json!(s.settings);
     std::mem::drop(s);
@@ -37,14 +37,14 @@ fn enable(c: &Core, code: &str) -> Result<(), String> {
 }
 
 pub fn add(c: &Arc<Core>, code: &str) -> Result<(), String> {
-    let p = packs::of(code).ok_or("Không có ngôn ngữ này.")?;
+    let p = packs::of(code).ok_or(tr("There is no such language.", "Không có ngôn ngữ này."))?;
     if c.engine.has(code) {
         return enable(c, code);
     }
     {
         let mut n = lock(&NOW);
         if !n.code.is_empty() {
-            return Err("Đang tải một ngôn ngữ khác. Đợi xong đã.".into());
+            return Err(tr("Another language is still downloading. Wait for it to finish.", "Đang tải một ngôn ngữ khác. Đợi xong đã.").into());
         }
         *n = Now { code: code.into(), pct: 0, error: String::new() };
     }
@@ -67,13 +67,13 @@ pub fn drop(c: &Core, code: &str) -> Result<(), String> {
     let left = {
         let mut s = c.store();
         if s.settings.langs.len() < 2 {
-            return Err("Cần giữ ít nhất một ngôn ngữ.".into());
+            return Err(tr("Keep at least one language.", "Cần giữ ít nhất một ngôn ngữ.").into());
         }
         s.settings.langs.retain(|l| l != code);
         if s.settings.lang == code {
             s.settings.lang = AUTO.into();
         }
-        s.save_settings().map_err(|e| format!("Không lưu được ({e})."))?;
+        s.save_settings().map_err(|e| tr!("Could not save ({e}).", "Không lưu được ({e})."))?;
         s.settings.clone()
     };
     c.engine.drop_unused(&left.langs);
@@ -84,7 +84,7 @@ pub fn drop(c: &Core, code: &str) -> Result<(), String> {
 /// Words spoken while the user's language is still on its way would come out as nonsense in another one.
 pub fn wait(want: &str) -> Result<(), String> {
     let n = lock(&NOW);
-    if n.code.is_empty() || (want != AUTO && want != n.code) { Ok(()) } else { Err(format!("Đang tải ngôn ngữ, {}%. Đợi chút rồi nói lại.", n.pct)) }
+    if n.code.is_empty() || (want != AUTO && want != n.code) { Ok(()) } else { Err(tr!("The language is downloading, {}%. Wait a moment, then try again.", "Đang tải ngôn ngữ, {}%. Đợi chút rồi nói lại.", n.pct)) }
 }
 
 /// Up to 0.1.2 Vietnamese came with the app. Whoever used it then keeps it: from the old file, or fetched once more.

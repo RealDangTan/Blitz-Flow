@@ -1,6 +1,6 @@
 //! Recording a meeting: two files while it runs, words afterwards, a summary if the AI is on.
 use crate::{flow::{Core, lock}, mic};
-use blitz_core::{llm::{self, Task}, meeting::Meeting, store, wav};
+use blitz_core::{llm::{self, Task}, meeting::Meeting, store, tr, wav};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -32,7 +32,7 @@ fn pad(w: &mut (wav::Writer, u64), due: u64, slack: u64) {
 }
 
 fn track(from: mic::From, p: PathBuf, start: Instant) -> Result<Track, String> {
-    let w = wav::Writer::create(&p).map_err(|e| format!("Không ghi được file ({e})."))?;
+    let w = wav::Writer::create(&p).map_err(|e| tr!("Could not write the file ({e}).", "Không ghi được file ({e})."))?;
     let out = Arc::new(Mutex::new(Some((w, 0u64))));
     let o = out.clone();
     let m = mic::open(from, Box::new(move |x| {
@@ -83,10 +83,9 @@ impl Core {
                 w.0.finish().ok();
             }
         }
-        let title = chrono_title();
         {
             let mut s = self.store();
-            s.data.meetings.insert(0, Meeting { id: r.id, title, secs, busy: true, ..Default::default() });
+            s.data.meetings.insert(0, Meeting { id: r.id, secs, busy: true, ..Default::default() });
             s.save_data().map_err(|e| e.to_string())?;
         }
         self.say("meeting", json!(r.id));
@@ -109,7 +108,7 @@ impl Core {
         self.meet_edit(id, |m| {
             m.fill(&me, &them, secs);
             m.busy = false;
-            m.error = err.clone().unwrap_or_else(|| if m.lines.is_empty() { "Không nghe thấy ai nói.".into() } else { String::new() });
+            m.error = err.clone().unwrap_or_default();
         });
         if err.is_none() {
             // the words are kept, the hours of sound are not
@@ -129,12 +128,12 @@ impl Core {
         self.say("meeting", json!(id));
     }
     fn meet_text(&self, id: u64) -> Result<String, String> {
-        self.store().data.meetings.iter().find(|m| m.id == id).map(|m| m.transcript()).filter(|t| !t.is_empty()).ok_or("Cuộc họp này chưa có chữ.".into())
+        self.store().data.meetings.iter().find(|m| m.id == id).map(|m| m.transcript()).filter(|t| !t.is_empty()).ok_or(tr("This meeting has no text yet.", "Cuộc họp này chưa có chữ.").into())
     }
     pub fn meet_sum(&self, id: u64) -> Result<(), String> {
         let t = self.meet_text(id)?;
         let r = self.ask_ai(&Task::Summary, &t, &[], Duration::from_secs(90))?;
-        let v = llm::json_in(&r).ok_or("AI tóm tắt sai định dạng. Thử lại.")?;
+        let v = llm::json_in(&r).ok_or(tr("The AI sent a summary BlitzFlow can’t read. Try again.", "AI tóm tắt sai định dạng. Thử lại."))?;
         self.meet_edit(id, |m| { m.apply(&v); m.error.clear(); });
         Ok(())
     }
@@ -148,10 +147,5 @@ impl Core {
         s.data.meetings.retain(|m| m.id != id);
         s.save_data().map_err(|e| e.to_string())
     }
-}
-
-fn chrono_title() -> String {
-    let h = blitz_core::store::hour();
-    format!("Cuộc họp {}", if h < 11 { "sáng" } else if h < 14 { "trưa" } else if h < 18 { "chiều" } else { "tối" })
 }
 

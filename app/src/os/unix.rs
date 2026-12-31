@@ -1,6 +1,6 @@
 //! macOS and Linux (X11). Shortcuts come from the system's own shortcut service, so the hold key is a combination.
 use super::{Paste, Target};
-use blitz_core::hotkey::{Action, Binds, Kind};
+use blitz_core::{hotkey::{Action, Binds, Kind}, tr};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use std::time::Duration;
 
@@ -13,6 +13,16 @@ fn run(cmd: &str, a: &[&str]) -> Option<String> {
     let o = std::process::Command::new(cmd).args(a).output().ok()?;
     let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
     (o.status.success() && !s.is_empty()).then_some(s)
+}
+
+/// The first of the user's languages, as in ("vi-VN", "en-VN").
+#[cfg(target_os = "macos")]
+pub fn vietnamese() -> bool {
+    run("defaults", &["read", "-g", "AppleLanguages"]).is_some_and(|s| s.trim_start_matches(|c: char| !c.is_alphabetic()).starts_with("vi"))
+}
+#[cfg(target_os = "linux")]
+pub fn vietnamese() -> bool {
+    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty()).is_some_and(|v| v.starts_with("vi"))
 }
 
 #[cfg(target_os = "macos")]
@@ -143,9 +153,9 @@ pub fn idle() -> u64 {
     0
 }
 pub fn install(_: &std::path::Path, _: bool) -> Result<(), String> {
-    Err("Hãy tải bản mới từ trang phát hành.".into())
+    Err(tr("Download the new version from the release page.", "Hãy tải bản mới từ trang phát hành.").into())
 }
 pub fn browse(url: &str) -> Result<(), String> {
     let cmd = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    std::process::Command::new(cmd).arg(url).spawn().map(|_| ()).map_err(|e| format!("Không mở được trình duyệt ({e})."))
+    std::process::Command::new(cmd).arg(url).spawn().map(|_| ()).map_err(|e| tr!("Could not open the browser ({e}).", "Không mở được trình duyệt ({e})."))
 }

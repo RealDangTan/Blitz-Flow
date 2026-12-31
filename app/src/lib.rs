@@ -67,6 +67,15 @@ pub fn fit(w: &tauri::WebviewWindow, dpr: f64) {
     w.center().ok();
 }
 
+/// The menu of the icon by the clock, in the language of the screens.
+#[cfg(desktop)]
+pub fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use blitz_core::tr;
+    use tauri::menu::{Menu, MenuItem};
+    let item = |id, text| MenuItem::with_id(app, id, text, true, None::<&str>);
+    Menu::with_items(app, &[&item("open", tr("Open BlitzFlow", "Mở BlitzFlow"))?, &item("quit", tr("Quit", "Thoát"))?])
+}
+
 #[cfg(desktop)]
 fn act(app: &tauri::AppHandle, a: blitz_core::hotkey::Action) {
     use blitz_core::hotkey::Action::*;
@@ -168,7 +177,7 @@ pub fn run() {
             }
             #[cfg(desktop)]
             {
-                use tauri::{menu::{Menu, MenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}};
+                use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
                 #[cfg(windows)]
                 {
                     let (h, s) = (app.handle().clone(), core.store().settings.clone());
@@ -176,8 +185,7 @@ pub fn run() {
                 }
                 #[cfg(not(windows))]
                 shortcuts(app.handle());
-                let menu = Menu::with_items(app, &[&MenuItem::with_id(app, "open", "Mở BlitzFlow", true, None::<&str>)?, &MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?])?;
-                let mut t = TrayIconBuilder::with_id("tray").tooltip("BlitzFlow").menu(&menu).show_menu_on_left_click(false).on_menu_event(|app, e| if e.id() == "quit" { app.exit(0) } else { open_main(app) }).on_tray_icon_event(|t, e| {
+                let mut t = TrayIconBuilder::with_id("tray").tooltip("BlitzFlow").menu(&menu(app.handle())?).show_menu_on_left_click(false).on_menu_event(|app, e| if e.id() == "quit" { app.exit(0) } else { open_main(app) }).on_tray_icon_event(|t, e| {
                     if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
                         open_main(t.app_handle());
                     }

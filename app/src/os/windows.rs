@@ -1,9 +1,10 @@
 use super::{Paste, Target};
-use blitz_core::hotkey::{Action, Binds, Machine};
+use blitz_core::{hotkey::{Action, Binds, Machine}, tr};
 use std::cell::RefCell;
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
+use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CryptProtectData, CryptUnprotectData};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
@@ -20,6 +21,12 @@ use windows::core::{BOOL, HSTRING, PWSTR, w};
 /// Marks key presses we send, so our own hook lets them through.
 const OURS: usize = 0x424C_4954;
 const TEXT: u32 = 13; // CF_UNICODETEXT
+
+/// The language Windows itself is shown in.
+pub fn vietnamese() -> bool {
+    // the low ten bits are the language, the rest its country
+    unsafe { GetUserDefaultUILanguage() & 0x3FF == 0x2A }
+}
 
 // ---- which app ----
 
@@ -604,8 +611,8 @@ pub fn install(setup: &std::path::Path, quiet: bool) -> Result<(), String> {
     if quiet {
         c.raw_arg("/ARGS --hidden");
     }
-    let r = c.status().map_err(|e| format!("Không mở được bộ cài ({e})."))?;
-    Err(format!("Bộ cài dừng giữa chừng (mã {}). Bản cũ vẫn dùng được.", r.code().unwrap_or(-1)))
+    let r = c.status().map_err(|e| tr!("Could not open the installer ({e}).", "Không mở được bộ cài ({e})."))?;
+    Err(tr!("The installer stopped halfway (code {}). The old version still works.", "Bộ cài dừng giữa chừng (mã {}). Bản cũ vẫn dùng được.", r.code().unwrap_or(-1)))
 }
 pub fn browse(_: &str) -> Result<(), String> {
     Ok(())

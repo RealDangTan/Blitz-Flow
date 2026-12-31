@@ -1,4 +1,5 @@
 //! Finding a newer version on the project's release page and fetching it. Nothing about the user is sent.
+use crate::tr;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -47,10 +48,10 @@ fn agent(total: Duration) -> ureq::Agent {
 /// `test` replaces GitHub with a local server.
 pub fn check(now: &str, suffix: &str, test: Option<&str>) -> Result<Option<Found>, String> {
     let mut r = agent(Duration::from_secs(30)).get(test.unwrap_or(LIST)).call().map_err(|e| match e {
-        ureq::Error::StatusCode(403 | 429) => "GitHub đang bận. Thử lại sau một giờ.".to_string(),
-        _ => "Không kiểm tra được bản mới. Xem lại mạng.".into(),
+        ureq::Error::StatusCode(403 | 429) => tr("GitHub is busy. Try again in an hour.", "GitHub đang bận. Thử lại sau một giờ."),
+        _ => tr("Could not check for a new version. Check your connection.", "Không kiểm tra được bản mới. Xem lại mạng."),
     })?;
-    let v: Value = r.body_mut().read_json().map_err(|_| "GitHub trả về dữ liệu lạ. Thử lại sau.")?;
+    let v: Value = r.body_mut().read_json().map_err(|_| tr("GitHub sent something unexpected. Try again later.", "GitHub trả về dữ liệu lạ. Thử lại sau."))?;
     Ok(pick(&v, now, suffix, test.and_then(|t| t.rsplit_once('/')).map_or(FILES, |t| t.0)))
 }
 
@@ -58,10 +59,10 @@ pub fn check(now: &str, suffix: &str, test: Option<&str>) -> Result<Option<Found
 pub fn fetch(f: &Found, to: &Path, mut tell: impl FnMut(u8)) -> Result<(), String> {
     let part = to.with_extension("part");
     let r = (|| {
-        let lost = |_| "Mất mạng khi đang tải. Thử lại.".to_string();
-        let disk = |e: std::io::Error| format!("Không lưu được file ({e}).");
+        let lost = |_| tr("The connection was lost during the download. Try again.", "Mất mạng khi đang tải. Thử lại.");
+        let disk = |e: std::io::Error| tr!("Could not save the file ({e}).", "Không lưu được file ({e}).");
         std::fs::create_dir_all(to.parent().ok_or("")?).map_err(disk)?;
-        let mut res = agent(Duration::from_secs(1800)).get(&f.url).call().map_err(|_| "Không tải được. Xem lại mạng.")?;
+        let mut res = agent(Duration::from_secs(1800)).get(&f.url).call().map_err(|_| tr("Could not download. Check your connection.", "Không tải được. Xem lại mạng."))?;
         let mut from = res.body_mut().as_reader().take(f.size + 1);
         let (mut out, mut hash, mut got, mut b, mut pc) = (std::fs::File::create(&part).map_err(disk)?, Sha256::new(), 0u64, vec![0u8; 1 << 16], 255);
         loop {
@@ -81,7 +82,7 @@ pub fn fetch(f: &Found, to: &Path, mut tell: impl FnMut(u8)) -> Result<(), Strin
         out.sync_all().map_err(disk)?;
         drop(out);
         if got != f.size || hash.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>() != f.sha256 {
-            return Err("File tải về không khớp nên đã bỏ. Thử lại.".into());
+            return Err(tr("The download was damaged and has been thrown away. Try again.", "File tải về không khớp nên đã bỏ. Thử lại.").into());
         }
         std::fs::rename(&part, to).map_err(disk)
     })();

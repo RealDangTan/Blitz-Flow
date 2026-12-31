@@ -25,6 +25,10 @@ const { chromium } = require('playwright'), assert = require('assert'), out = pr
   await p.locator('.nav button').nth(3).click(); await see('tidy', 'Tự xuống dòng'); await tap('AI'); await p.locator('.mrow').first().waitFor({ timeout: 20000 }); await see('ai', 'Đáng tiền');
   console.log('     first models: ' + (await p.locator('.mrow').evaluateAll(l => l.slice(0, 5).map(e => e.innerText.replace(/\n/g, ' ')))).join(' | '));
   assert.equal(await p.locator('.sw').isChecked(), false); console.log('ok   AI is off');
+  // the settings of this test belong to somebody who spoke Vietnamese before there was a choice; from here on the app is in English
+  await tap('Cài đặt'); await tap(/^Giao diện/); await p.getByRole('option', { name: 'English' }).click(); await see('settings-english', 'Keep recordings'); await tap(/^Back/); await see('home-english', 'Hold to talk');
+  await p.locator('.nav button').nth(3).click(); await tap('Templates'); await see('templates-english', 'Polish the text');
+  const dock = b.contexts().flatMap(c => c.pages()).find(p => p.url().includes('dock.html')); await dock.getByRole('button', { name: /^Click to talk/ }).waitFor({ state: 'attached' }); console.log('ok   the app and its button changed to English at once');
   await p.locator('.nav button').nth(0).click(); await p.waitForTimeout(300); assert.deepEqual(errors, []);
   await b.close();
 })().catch(e => { console.log('FAIL pages: ' + e.message.slice(0, 600)); process.exit(1); });

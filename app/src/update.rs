@@ -1,6 +1,6 @@
 //! Keeping the app current: looks at the release page now and then, and on Windows installs while nobody is using the app.
 use crate::{flow::{Core, lock}, os};
-use blitz_core::{store, update::{self, Found}};
+use blitz_core::{store, tr, update::{self, Found}};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -39,6 +39,13 @@ fn tell(c: &Core, phase: &'static str, pct: u8, text: String) {
         (u.phase, u.pct, u.text) = (phase, pct, text);
     }
     c.say("update", state(c));
+}
+/// An old failure is still in the language it happened in.
+pub fn forget(c: &Core) {
+    if lock(&UP).phase == "error" {
+        let phase = if lock(&UP).found.is_some() { "found" } else { "idle" };
+        tell(c, phase, 0, String::new());
+    }
 }
 /// For tests: a local server in place of GitHub. On Android a finished check then also presses the button.
 fn test(c: &Core) -> Option<String> {
@@ -106,7 +113,7 @@ pub fn failed(c: &Core, why: String) {
 /// The user pressed the button.
 pub fn go(c: &Core) -> Result<(), String> {
     if !INSTALLS {
-        let page = lock(&UP).found.as_ref().map(|f| f.page.clone()).ok_or("Chưa có bản mới.")?;
+        let page = lock(&UP).found.as_ref().map(|f| f.page.clone()).ok_or(tr("There is no new version yet.", "Chưa có bản mới."))?;
         return os::browse(&page);
     }
     one(|| {
@@ -114,7 +121,7 @@ pub fn go(c: &Core) -> Result<(), String> {
             return Ok(());
         }
         if !free(c) {
-            return Err("Đang ghi âm. Dừng lại rồi hãy cập nhật.".into());
+            return Err(tr("BlitzFlow is recording. Stop first, then update.", "Đang ghi âm. Dừng lại rồi hãy cập nhật.").into());
         }
         install(c, false);
         Ok(())

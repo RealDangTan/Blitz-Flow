@@ -17,6 +17,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import androidx.core.content.ContextCompat
 import java.io.File
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /** The bridge to the Rust side. Rust calls the @JvmStatic functions by name, so they are kept in proguard-rules.pro. */
@@ -32,6 +33,11 @@ object Native {
   external fun perms(json: String)
   external fun copied(item: Long)
   external fun installed(why: String)
+  private external fun vietnamese(): Boolean
+
+  /** What people read is in English or Vietnamese, as chosen in Settings. Until the Rust side runs, the phone's language decides. */
+  fun tr(en: String, vi: String) = if (if (ready) vietnamese() else phoneLanguage() == "vi") vi else en
+  @JvmStatic fun phoneLanguage(): String = Locale.getDefault().language
 
   /** Safe to call from both the activity and the service, whichever Android starts first. */
   @Synchronized fun start(c: Context) {
@@ -84,14 +90,14 @@ object Native {
         when (val s = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
           PackageInstaller.STATUS_PENDING_USER_ACTION -> {
             @Suppress("DEPRECATION") val ask = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-            try { (activity ?: ctx).startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { installed("Không mở được bộ cài (${e.message}).") }
+            try { (activity ?: ctx).startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { installed(tr("Could not open the installer (${e.message}).", "Không mở được bộ cài (${e.message}).")) }
             return
           }
           PackageInstaller.STATUS_SUCCESS -> {}
           PackageInstaller.STATUS_FAILURE_ABORTED -> installed("")
-          PackageInstaller.STATUS_FAILURE_CONFLICT -> installed("Bản mới ký bằng khóa khác nên không cài đè được. Gỡ BlitzFlow rồi cài lại từ trang phát hành.")
-          PackageInstaller.STATUS_FAILURE_STORAGE -> installed("Máy hết chỗ trống để cập nhật.")
-          else -> installed("Android không cài được bản mới (mã $s).")
+          PackageInstaller.STATUS_FAILURE_CONFLICT -> installed(tr("The new version is signed with another key, so it can’t replace this one. Uninstall BlitzFlow, then install it again from the download page.", "Bản mới ký bằng khóa khác nên không cài đè được. Gỡ BlitzFlow rồi cài lại từ trang phát hành."))
+          PackageInstaller.STATUS_FAILURE_STORAGE -> installed(tr("There is not enough free space to update.", "Máy hết chỗ trống để cập nhật."))
+          else -> installed(tr("Android could not install the new version (code $s).", "Android không cài được bản mới (mã $s)."))
         }
         ctx.unregisterReceiver(this)
       }
@@ -104,19 +110,19 @@ object Native {
       s.commit(PendingIntent.getBroadcast(ctx, id, Intent(action).setPackage(ctx.packageName), flags).intentSender)
     }
     ""
-  } catch (e: Exception) { "Không mở được bộ cài (${e.message})." }
+  } catch (e: Exception) { tr("Could not open the installer (${e.message}).", "Không mở được bộ cài (${e.message}).") }
 
   /** Empty when the microphone is running, else what went wrong. */
   @SuppressLint("MissingPermission")
   @JvmStatic fun micStart(): String {
-    if (!micAllowed()) return "Chưa cho BlitzFlow dùng micro. Mở app để cho phép."
+    if (!micAllowed()) return tr("BlitzFlow may not use the microphone yet. Open the app to allow it.", "Chưa cho BlitzFlow dùng micro. Mở app để cho phép.")
     val rate = 16000
     val r = try {
       AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(rate, AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)))
-    } catch (e: Exception) { return "Không mở được micro (${e.message})." }
-    if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); return "Không mở được micro." }
+    } catch (e: Exception) { return tr("Could not open the microphone (${e.message}).", "Không mở được micro (${e.message}).") }
+    if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); return tr("Could not open the microphone.", "Không mở được micro.") }
     r.startRecording()
-    if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) { r.release(); return "App khác đang giữ micro." }
+    if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) { r.release(); return tr("Another app is using the microphone.", "App khác đang giữ micro.") }
     recording = r
     thread(name = "mic") {
       val b = ShortArray(800)

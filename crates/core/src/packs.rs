@@ -1,5 +1,5 @@
 //! The languages. English comes with the app; every other model is fetched once, when somebody asks for its language.
-use crate::update::{self, Found};
+use crate::{tr, update::{self, Found}};
 use std::path::Path;
 
 /// One fixed state of Telegram's page, so a file can never change under us.
@@ -71,7 +71,7 @@ pub fn of(lang: &str) -> Option<&'static Pack> {
 pub fn fetch(p: &Pack, dir: &Path, tell: impl FnMut(u8)) -> Result<(), String> {
     let gz = dir.join(format!("{}.gz", p.name()));
     let f = Found { version: String::new(), page: String::new(), url: format!("{FROM}/{}.gz", p.name()), size: p.size, sha256: p.sha256.into() };
-    let r = update::fetch(&f, &gz, tell).and_then(|_| unpack(&gz, &dir.join(p.name())).map_err(|e| format!("Không lưu được ngôn ngữ ({e}).")));
+    let r = update::fetch(&f, &gz, tell).and_then(|_| unpack(&gz, &dir.join(p.name())).map_err(|e| tr!("Could not save the language ({e}).", "Không lưu được ngôn ngữ ({e}).")));
     std::fs::remove_file(&gz).ok();
     r
 }

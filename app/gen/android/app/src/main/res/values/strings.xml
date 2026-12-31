@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">BlitzFlow</string>
     <string name="main_activity_title">BlitzFlow</string>
-    <string name="service_about">Hiện một nút nhỏ khi bàn phím mở. Bấm nút để nói, BlitzFlow viết chữ vào ô đang gõ. Tiếng nói được nhận dạng trên máy. BlitzFlow chỉ xem ô nào đang gõ và app nào đang mở để viết chữ vào đúng chỗ.</string>
+    <string name="service_about">Shows a small button while the keyboard is open. Tap it to talk, and BlitzFlow writes the words into the text box you are using. Speech is recognized on this device. BlitzFlow only looks at which text box is in use and which app is open, so that the words go to the right place.</string>
 </resources>

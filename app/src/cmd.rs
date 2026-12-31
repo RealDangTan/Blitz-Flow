@@ -1,6 +1,6 @@
 //! What the pages can ask for.
 use crate::{flow, meet, os};
-use blitz_core::{hotkey::{Binds, Kind}, llm, store::{Item, Settings}, text::{self, Pair}};
+use blitz_core::{hotkey::{Binds, Kind}, llm, store::{Item, Settings}, text::{self, Pair}, tr};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::SeqCst;
@@ -9,10 +9,10 @@ use tauri::{AppHandle, ipc::Response};
 type R<T = ()> = Result<T, String>;
 
 fn core() -> R<Arc<flow::Core>> {
-    flow::get().ok_or("App chưa sẵn sàng.".into())
+    flow::get().ok_or(tr("BlitzFlow is not ready yet.", "App chưa sẵn sàng.").into())
 }
 fn say<E: std::fmt::Display>(e: E) -> String {
-    format!("Không lưu được ({e}).")
+    tr!("Could not save ({e}).", "Không lưu được ({e}).")
 }
 fn light(i: &Item) -> Value {
     json!({"id": i.id, "app": i.app, "text": i.text, "secs": i.secs, "ai": i.ai, "loose": i.loose, "failed": i.failed, "audio": i.audio})
@@ -41,10 +41,11 @@ fn set(app: AppHandle, patch: Value) -> R<Settings> {
     for (k, x) in patch.as_object().ok_or("")? {
         o.insert(k.clone(), x.clone());
     }
-    let n: Settings = serde_json::from_value(v).map_err(say)?;
+    let mut n: Settings = serde_json::from_value(v).map_err(say)?;
     for b in [&n.binds.hold, &n.binds.hands_free, &n.binds.command, &n.binds.paste_last] {
         Binds::check(b)?;
     }
+    n.speak();
     let (old, now) = (std::mem::replace(&mut s.settings, n.clone()), blitz_core::store::now());
     s.save_settings().map_err(say)?;
     if (old.audio_days, old.text_days) != (n.audio_days, n.text_days) {
@@ -54,13 +55,20 @@ fn set(app: AppHandle, patch: Value) -> R<Settings> {
     if old.lang != n.lang && n.lang != blitz_core::asr::AUTO {
         c.engine.keep_only(std::slice::from_ref(&n.lang));
     }
+    if old.ui != n.ui {
+        crate::update::forget(&c);
+        #[cfg(desktop)]
+        if let (Some(t), Ok(m)) = (app.tray_by_id("tray"), crate::menu(&app)) {
+            t.set_menu(Some(m)).ok();
+        }
+    }
     #[cfg(windows)]
     os::rebind(n.binds.clone(), n.templates.len().min(9) as u8);
     #[cfg(desktop)]
     if old.autostart != n.autostart {
         use tauri_plugin_autostart::ManagerExt;
         let a = app.autolaunch();
-        if n.autostart { a.enable() } else { a.disable() }.map_err(|e| format!("Không đổi được mục mở cùng máy ({e})."))?;
+        if n.autostart { a.enable() } else { a.disable() }.map_err(|e| tr!("Could not change whether BlitzFlow starts with the computer ({e}).", "Không đổi được mục mở cùng máy ({e})."))?;
     }
     let _ = app;
     c.say("settings", json!(n));
@@ -89,7 +97,7 @@ fn history(q: String, skip: usize, n: usize) -> R<Value> {
 #[tauri::command]
 async fn item(id: u64) -> R<Value> {
     let c = core()?;
-    let (i, p) = { let s = c.store(); (s.history.iter().find(|i| i.id == id).cloned().ok_or("Không còn câu này.")?, s.audio(id)) };
+    let (i, p) = { let s = c.store(); (s.history.iter().find(|i| i.id == id).cloned().ok_or(tr("This text is no longer here.", "Không còn câu này."))?, s.audio(id)) };
     let bars: Vec<f32> = blitz_core::wav::read(&p).map(|x| x.chunks(x.len().div_ceil(30).max(1)).map(|c| c.iter().fold(0f32, |a, v| a.max(v.abs()))).collect()).unwrap_or_default();
     let top = bars.iter().fold(0.05f32, |a, v| a.max(*v));
     let mut v = light(&i);
@@ -101,7 +109,7 @@ async fn item(id: u64) -> R<Value> {
 #[tauri::command]
 async fn audio(id: u64) -> R<Response> {
     let p = core()?.store().audio(id);
-    std::fs::read(p).map(Response::new).map_err(|_| "Bản ghi âm không còn.".into())
+    std::fs::read(p).map(Response::new).map_err(|_| tr("The recording is no longer here.", "Bản ghi âm không còn.").into())
 }
 #[tauri::command]
 fn copy(text: String, id: Option<u64>) -> R {
@@ -176,7 +184,7 @@ async fn mics() -> Vec<String> {
 }
 #[tauri::command]
 async fn ask_keys() -> R<Vec<String>> {
-    let k = os::ask_keys().ok_or("Chưa bấm phím nào.")?;
+    let k = os::ask_keys().ok_or(tr("No key was pressed.", "Chưa bấm phím nào."))?;
     Binds::check(&k)?;
     Ok(k)
 }

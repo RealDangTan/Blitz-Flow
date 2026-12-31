@@ -1,25 +1,22 @@
-Bản thử. Nói thay gõ, nhận dạng ngay trên máy. Bộ cài kèm tiếng Anh; tiếng Việt và 65 thứ tiếng khác tải thêm trong app.
+Early release. Talk instead of typing, recognized right on your device. English, Spanish, Italian and Portuguese are included; 70 more languages, Vietnamese among them, are one download each inside the app.
 
-**Mới:**
-- Bấm phím nói hai lần để nói không cần giữ, bấm lần nữa để dán. Giữ rồi thả vẫn như cũ, bấm một lần vẫn là phím thường.
-- Cửa sổ trên máy tính rộng và cao hơn. Cửa sổ và nút nổi tự lớn theo cỡ chữ của Windows, chữ không còn bị cắt.
-- Bóng của nút nổi không còn bị cắt ngang.
-- Windows: phím nói giờ chạy cả khi cửa sổ BlitzFlow đang ở trước.
+**New:**
+- BlitzFlow is now in English. Vietnamese is still there: it is used when your system is in Vietnamese, and you can switch at any time in Settings, App language. If you already use BlitzFlow in Vietnamese, it stays that way.
 
-| Máy | Tải file | Lần mở đầu |
+| Your device | File | The first time you open it |
 |---|---|---|
-| Windows 10, 11 | `BlitzFlow_…_x64-setup.exe` | Windows báo app lạ: bấm **More info**, rồi **Run anyway** |
-| Android 8 trở lên | `BlitzFlow-android-arm64.apk` | Cho cài từ nguồn này, mở app, bật **Micro** và **Trợ năng** |
-| macOS 12 trở lên | `BlitzFlow_…_universal.dmg` | Vào System Settings, Privacy & Security, bấm **Open Anyway**. Cho quyền Microphone và Accessibility |
-| Linux (X11) | `.deb` hoặc `.AppImage` | Cần `xdotool`. Wayland chặn phím toàn hệ thống nên thiếu một phần |
+| Windows 10, 11 | `BlitzFlow_…_x64-setup.exe` | Windows warns about an unknown app: click **More info**, then **Run anyway** |
+| Android 8 or later | `BlitzFlow-android-arm64.apk` | Allow installs from this source, open the app, then turn on **Microphone** and **Accessibility** |
+| macOS 12 or later | `BlitzFlow_…_universal.dmg` | In System Settings, Privacy & Security, click **Open Anyway**. Allow Microphone and Accessibility |
+| Linux (X11) | `.deb` or `.AppImage` | Needs `xdotool`. Wayland blocks system-wide shortcuts, so some features are missing there |
 
-**Android báo mục Trợ năng bị hạn chế:** mở Cài đặt, Ứng dụng, BlitzFlow, bấm dấu ba chấm góc trên, chọn **Cho phép cài đặt bị hạn chế**, rồi bật lại.
+**Android says the Accessibility setting is restricted:** open Settings, Apps, BlitzFlow, tap the three dots in the corner, choose **Allow restricted settings**, then turn it on again.
 
-**Đang dùng 0.1.0 hoặc 0.1.1 trên Android:** gỡ bản cũ rồi cài bản này một lần, vì hai bản đó ký bằng khóa tạm. Lịch sử trên điện thoại sẽ mất theo. Máy khác cài đè bình thường.
+**Coming from 0.1.0 or 0.1.1 on Android:** uninstall the old version once before installing this one, because those two were signed with a temporary key. The history on the phone goes with it. On other devices, install over the old version as usual.
 
-**Dùng thế nào**
-- Windows: giữ `Caps Lock`, nói, thả. Hoặc bấm hai lần rồi nói, bấm lần nữa để dán. Bấm một lần vẫn bật tắt chữ hoa.
-- macOS: `Option + Space`. Linux: `F9`. Cũng giữ hoặc bấm hai lần.
-- Android: chạm vào ô gõ chữ, nút BlitzFlow hiện cạnh bàn phím. Chạm để nói, chạm lại để viết.
+**How to use it**
+- Windows: hold `Caps Lock`, talk, let go. Or press it twice, talk, and press once more to paste. A single press still turns capitals on and off.
+- macOS: `Option + Space`. Linux: `F9`. Hold them or press twice, the same way.
+- Android: tap a text box and the BlitzFlow button appears beside the keyboard. Tap it to talk, tap again to write.
 
-AI viết lại đang **tắt**. Bật ở Viết lại, AI, bằng khóa OpenRouter của bạn.
+AI rewriting is **off**. Turn it on under Rewrite, AI, with your own OpenRouter key.
