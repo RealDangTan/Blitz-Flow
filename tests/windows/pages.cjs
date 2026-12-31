@@ -13,7 +13,11 @@ const met = () => JSON.parse(fs.readFileSync(out + '/data/data.json', 'utf8')).m
   await p.getByRole('button', { name: 'Nhận dạng lại' }).click(); await p.waitForTimeout(2500); assert.equal(await p.locator('textarea').inputValue(), 'Cảnh sát cho biết thi thể này nhân đã ở đó được khoảng một ngày.'); console.log('ok   recognise again');
   // eleven seconds were recorded: it has to take that long, and then stop by itself
   const listen = async () => { const t = Date.now(); await p.getByRole('button', { name: 'Nghe lại' }).click(); await p.getByRole('button', { name: 'Dừng', exact: true }).waitFor(); await p.getByRole('button', { name: 'Nghe lại' }).waitFor({ timeout: 25000 }); assert.deepEqual(await p.locator('.toast').allTextContents(), []); const s = (Date.now() - t) / 1000; assert(s > 9 && s < 15, `it played for ${s} s`); };
-  await tap(/Quay lại/); await tap('Mở toàn bộ lịch sử'); await p.locator('#find').fill('canh sat'); await p.waitForTimeout(400); assert.equal(await p.locator('.it').count(), 1); console.log('ok   search without accents');
+  await tap(/Quay lại/);
+  // a file from elsewhere, first the small key beside the big one
+  await p.locator('#bring').click(); await p.locator('.bub').first().waitFor({ timeout: 60000 }); await see('file', 'Cảnh sát'); assert(met().file && met().title === 'vi' && met().secs > 4 && !met().busy, JSON.stringify(met()).slice(0, 300));
+  assert.deepEqual(fs.readdirSync(out + '/data/audio').filter(f => f.startsWith('m')), []); console.log('ok   an M4A file becomes text and leaves no copy behind'); await tap(/Quay lại/); await see('file-listed', 'Ghi cuộc họp'); await p.locator('.nav button').nth(0).click(); await see('home-again', 'Cảnh sát');
+  await tap('Mở toàn bộ lịch sử'); await p.locator('#find').fill('canh sat'); await p.waitForTimeout(400); assert.equal(await p.locator('.it').count(), 1); console.log('ok   search without accents');
   await tap(/Quay lại/); await tap('Thống kê'); await see('stats', 'từ bạn đã nói'); await tap(/Quay lại/);
   await tap('Cài đặt'); await see('settings', 'Giữ bản ghi âm');
   await tap(/^Giữ chữ/); await p.getByRole('option', { name: '1 năm' }).click(); await p.locator('.veil').waitFor({ state: 'detached' }); await p.getByRole('button', { name: 'Giữ chữ: 1 năm' }).click(); await p.getByRole('option', { name: 'Mãi mãi' }).click(); await p.getByRole('button', { name: 'Giữ chữ: Mãi mãi' }).waitFor(); console.log('ok   the menus choose');

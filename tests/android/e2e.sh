@@ -42,6 +42,14 @@ adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 12; shot 1-app
 for _ in $(seq 60); do adb shell ls /data/data/$P/files/models/vi.tzf >/dev/null 2>&1 && break; sleep 2; done; adb shell ls /data/data/$P/files/models/vi.tzf >/dev/null 2>&1; check "Vietnamese is fetched" $? "$(adb shell "ls -la /data/data/$P/files/models; cat /data/data/$P/files/settings.json")"
 adb shell pidof $P >/dev/null; check "the app runs" $? "$(adb logcat -d -t 80 '*:E')"
 adb push tests/audio/vi.wav /data/data/$P/files/test.wav >/dev/null; adb shell "chown \$(stat -c %u:%g /data/data/$P/files) /data/data/$P/files/test.wav; restorecon /data/data/$P/files/test.wav"
+# a sound file: the small key in the app opens Android's own list, where the file is chosen like a person would
+adb push tests/audio/vi.m4a /sdcard/Download/blitztest.m4a >/dev/null; adb shell content call --method scan_volume --uri content://media --arg external_primary >/dev/null 2>&1; sleep 2
+spot() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml 2>/dev/null | grep -oE "<node[^>]*(text|content-desc)=\"$1\"[^>]*>" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '; }
+hit() { for _ in 1 2 3 4 5 6; do set -- "$1" $(spot "$1"); [ $# -ge 5 ] && { adb shell input tap $((($2 + $4) / 2)) $((($3 + $5) / 2)); return 0; }; sleep 2; done; return 1; }
+hit "Turn an audio file into text"; check "the key for sound files is on the screen" $? "$(adb shell cat /sdcard/u.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40 | tr '\n' ' ')"
+sleep 3; shot 2-files; hit "blitztest.m4a"; check "Android lists the file" $? "$(adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -40 | tr '\n' ' ')"
+for _ in $(seq 30); do adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)" && break; sleep 2; done; shot 2-file-text
+adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/audio/vi.txt)"; check "a sound file becomes text" $? "$(adb shell cat /data/data/$P/files/data.json | head -c 600)"
 adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1; sleep 3
 shot 2-app-ready
 adb shell input keyevent HOME; sleep 2; [ -z "$(box)" ]; check "no button without a keyboard" $? "$(box)"

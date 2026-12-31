@@ -33,6 +33,22 @@ pub fn ready(w: &tauri::WebviewWindow) {
     w.set_focus().ok();
 }
 
+/// Turns the sound files the user chose or dropped into text.
+#[cfg(desktop)]
+pub fn take(files: Vec<std::path::PathBuf>) -> Result<(), String> {
+    use blitz_core::tr;
+    let c = flow::get().ok_or("")?;
+    let name = |p: &std::path::Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut open = vec![];
+    for p in files {
+        match std::fs::File::open(&p) {
+            Ok(f) => open.push((f, name(&p))),
+            Err(e) => c.say("oops", serde_json::json!(tr!("{}: could not open it ({e}).", "{}: không mở được ({e}).", name(&p)))),
+        }
+    }
+    c.bring(open)
+}
+
 /// Opens the main window, or brings it forward. It is thrown away on close, which frees most of the memory.
 /// A new one stays hidden until its page asks for it (`ready`), or everybody would see it empty and in the wrong size first.
 #[cfg(desktop)]
@@ -64,6 +80,10 @@ pub fn open_main(app: &tauri::AppHandle) {
         match r {
             Err(e) => eprintln!("window: {e}"),
             Ok(w) => {
+                w.on_window_event(|e| if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e {
+                    let paths = paths.clone();
+                    std::thread::spawn(move || if let (Err(e), Some(c)) = (take(paths), flow::get()) { c.say("oops", serde_json::json!(e)) });
+                });
                 // whatever keeps the page from asking, a window has to appear
                 std::thread::sleep(std::time::Duration::from_secs(4));
                 if !READY.load(SeqCst) {
@@ -171,6 +191,7 @@ pub fn run() {
     let b = b.device_event_filter(tauri::DeviceEventFilter::Always);
     #[cfg(desktop)]
     let b = b
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open_main(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])));
     #[cfg(any(target_os = "macos", target_os = "linux"))]

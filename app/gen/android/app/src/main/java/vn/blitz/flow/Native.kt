@@ -14,9 +14,14 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
 import java.io.File
+import java.io.IOException
 import kotlin.concurrent.thread
 
 /** The bridge to the Rust side. Rust calls the @JvmStatic functions by name, so they are kept in proguard-rules.pro. */
@@ -32,6 +37,8 @@ object Native {
   external fun perms(json: String)
   external fun copied(item: Long)
   external fun installed(why: String)
+  private external fun picked(json: String)
+  external fun missed(why: String)
   private external fun vietnamese(): Boolean
 
   /** What people read is in English, or in Vietnamese if that is chosen in Settings. */
@@ -69,6 +76,30 @@ object Native {
   /** 0 done, 1 another app is in front, 2 nowhere to put it. */
   @JvmStatic fun paste(text: String, app: String): Int = FlowService.self?.insert(text, app) ?: 2
   @JvmStatic fun tell(name: String, json: String) { FlowService.self?.tell(name, json) }
+
+  /** Hands the chosen files to Rust, opened. One that comes out of the cloud as a stream is fetched first: reading needs to jump around in it. */
+  fun pick(all: List<Uri>) {
+    if (all.isEmpty()) return
+    thread(name = "files") {
+      val got = JSONArray()
+      for (u in all) {
+        var name = u.lastPathSegment ?: "?"
+        try {
+          ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> name = n } }
+          var fd = ctx.contentResolver.openFileDescriptor(u, "r") ?: throw IOException("null")
+          if (fd.statSize < 0) {
+            val f = File.createTempFile("in", null, ctx.cacheDir)
+            try {
+              ParcelFileDescriptor.AutoCloseInputStream(fd).use { i -> f.outputStream().use { i.copyTo(it, 1 shl 16) } }
+              fd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+            } finally { f.delete() } // what is open stays readable
+          }
+          got.put(JSONArray().put(fd.detachFd()).put(name))
+        } catch (e: Exception) { missed(tr("$name: could not open it (${e.message}).", "$name: không mở được (${e.message}).")) }
+      }
+      if (got.length() > 0) picked(got.toString())
+    }
+  }
 
   @JvmStatic fun copy(text: String) {
     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("BlitzFlow", text))

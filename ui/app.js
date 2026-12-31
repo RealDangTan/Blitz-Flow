@@ -231,8 +231,18 @@ function letGo() {
 function keyed(e, f) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) f({ button: 0, preventDefault() {}, currentTarget: e.currentTarget }); } }
 const holdProps = () => ({ onpointerdown: pressKey, onpointerup: letGo, onpointercancel: letGo, onkeydown: e => keyed(e, pressKey), onkeyup: e => keyed(e, letGo), oncontextmenu: e => e.preventDefault() });
 
-const talkKey = () => h('div', { class: 'hole talk', id: 'talk' }, h('button', { class: 'big', 'aria-label': tr('Hold to talk, let go to paste', 'Giữ để nói, thả để dán'), ...holdProps() },
-  h('span', { class: 'cap' }, h('span', { class: 'kl' }, icon(mobile() ? 'mic' : 'caps', 18), h('span', {}, mobile() ? tr('Microphone', 'Micro') : combo('hold')), h('span', { class: 'led' })), h('span', { class: 'd', id: 'legend' }, tr('Hold to talk', 'Giữ để nói')))));
+const talkKey = () => h('div', { class: 'pair' }, h('div', { class: 'hole talk', id: 'talk' }, h('button', { class: 'big', 'aria-label': tr('Hold to talk, let go to paste', 'Giữ để nói, thả để dán'), ...holdProps() },
+  h('span', { class: 'cap' }, h('span', { class: 'kl' }, icon(mobile() ? 'mic' : 'caps', 18), h('span', {}, mobile() ? tr('Microphone', 'Micro') : combo('hold')), h('span', { class: 'led' })), h('span', { class: 'd', id: 'legend' }, tr('Hold to talk', 'Giữ để nói'))))),
+  h('div', { class: 'hole bring' }, h('button', { class: 'big', id: 'bring', 'aria-label': tr('Turn an audio file into text', 'Lấy chữ từ file ghi âm'), title: tr('Turn an audio file into text', 'Lấy chữ từ file ghi âm'), onclick: () => quiet(run('bring')) }, h('span', { class: 'cap' }, icon('file', 28)))));
+// chosen or dropped files are on their way to becoming text
+on('brought', ids => { if (page.name !== 'welcome') quiet(ids.length === 1 ? go('meet', { id: ids[0] }) : go('notes', { tab: 'meets' })); });
+let over;
+const lift = () => { over?.remove(); over = null; };
+on('tauri://drag-enter', v => { if (over || !v?.paths?.length) return; root.append(over = h('div', { class: 'drop' }, icon('file', 56), h('p', { class: 'h' }, tr('Drop to turn it into text', 'Thả vào để lấy chữ')))); });
+on('tauri://drag-leave', lift); on('tauri://drag-drop', lift);
+/** What a recording that is not text yet is up to. */
+const stage = (id, pct, file) => pct == null && file ? tr('Waiting its turn', 'Đang chờ tới lượt') : tr('Transcribing', 'Đang viết ra chữ') + (pct ? ` · ${pct}%` : '');
+on('wrote', ([id, pct]) => document.querySelectorAll(`[data-stage="${id}"]`).forEach(e => { e.textContent = stage(id, pct); }));
 
 /** The yellow light over the whole window while the microphone is open. Changes in place so the held key is never replaced. */
 function light() {
@@ -353,7 +363,7 @@ const pages = {
         h('ul', { class: 'grow fade', style: 'margin-top:14px;padding-bottom:16px' }, m.list.map(x => {
           const top = Math.max(.1, ...x.me, ...x.them), w = when(x.id);
           return h('li', { style: 'border-top:1px solid var(--ln)' }, h('button', { class: 'o', style: 'width:100%;display:flex;align-items:center;gap:14px;padding:12px 0;border:0;background:none;font:inherit;color:var(--fg);text-align:left;cursor:pointer', onclick: () => go('meet', { id: x.id }) },
-            h('span', { style: 'flex:1;min-width:0' }, h('span', { class: 'one', style: 'display:block;font-size:17px;line-height:22px;font-weight:650' }, called(x)), h('span', { class: 'sub', style: 'display:block' }, x.busy ? tr('Transcribing', 'Đang viết ra chữ') : `${w.day} · ${long(x.secs)}`)),
+            h('span', { style: 'flex:1;min-width:0' }, h('span', { class: 'one', style: 'display:block;font-size:17px;line-height:22px;font-weight:650' }, called(x)), h('span', { class: 'sub', style: 'display:block' }, x.busy ? h('span', { 'data-stage': x.id }, stage(x.id, m.writing[x.id], x.file)) : `${w.day} · ${long(x.secs)}`)),
             h('span', { class: 'wv', 'aria-hidden': 'true', style: 'width:88px;height:36px;margin-right:6px' }, x.me.map((a, n) => [a, x.them[n]]).filter((_, n) => n % 3 === 0).map(([a, b]) => h('i', { style: `width:4px;border-radius:2px;height:${Math.round(4 + Math.max(a, b) / top * 30)}px;background:${a > b || x.room ? '#F3F6EC' : '#4FAE92'}` })))));
         }), !m.list.length && h('li', { class: 'sub', style: 'font-size:16px;line-height:22px' }, S.cloud ? tr('Press when the meeting starts. Afterwards, the recording is sent to OpenRouter to write down what was said.', 'Bấm khi bắt đầu họp. Xong, bản ghi được gửi tới OpenRouter để viết lại lời nói.') : tr('Press when the meeting starts. Afterwards, BlitzFlow writes down what was said, right on your device.', 'Bấm khi bắt đầu họp. Xong, BlitzFlow viết lại lời nói ngay trên máy.')))), nav()];
     }
@@ -376,16 +386,16 @@ const pages = {
   },
 
   async meet() {
-    const m = (await call('meetings')).list.find(x => x.id === page.id);
+    const { list, writing } = await call('meetings'), m = list.find(x => x.id === page.id);
     if (!m) { page = { name: 'notes', tab: 'meets' }; return pages.notes(); }
-    const tab = page.tab ?? 'sum', me = m.me.reduce((a, b) => a + b, 0), all = me + m.them.reduce((a, b) => a + b, 0) || 1, pc = Math.round(me / all * 100), top = Math.max(.1, ...m.me, ...m.them);
+    const tab = page.tab ?? (m.file ? 'talk' : 'sum'), me = m.me.reduce((a, b) => a + b, 0), all = me + m.them.reduce((a, b) => a + b, 0) || 1, pc = Math.round(me / all * 100), top = Math.max(.1, ...m.me, ...m.them);
     const ask = (what, extra = {}) => run('meet', { what, id: m.id, text: '', on: false, ...extra });
     const sumBtn = h('button', { class: 'k g', style: 'height:46px;width:100%;margin:14px 0 6px', onclick: async () => {
       if (!S.ai) return go('ai', { back: page });
       sumBtn.replaceChildren(mark(20, '#F3F6EC', true), tr('Summarizing', 'Đang tóm tắt')); sumBtn.disabled = true;
       await quiet(ask('sum')); again();
     } }, icon('write'), S.ai ? tr('Summarize with AI', 'Tóm tắt bằng AI') : tr('Turn on AI to summarize', 'Bật AI để tóm tắt'));
-    const q = h('input', { class: 'in sel', placeholder: tr('Ask about this meeting', 'Hỏi về cuộc họp này'), 'aria-label': tr('Ask about this meeting', 'Hỏi về cuộc họp này'), style: 'height:50px' });
+    const about = m.file ? tr('Ask about this recording', 'Hỏi về bản ghi này') : tr('Ask about this meeting', 'Hỏi về cuộc họp này'), q = h('input', { class: 'in sel', placeholder: about, 'aria-label': about, style: 'height:50px' });
     const sum = () => [
       m.room ? [h('div', { class: 'sub', style: 'margin-top:14px' }, long(m.secs)), h('div', { class: 'wv', 'aria-hidden': 'true', style: 'height:48px;margin:4px 6px' }, m.me.map(a => h('i', { style: `width:5px;border-radius:2px;background:#F3F6EC;height:${Math.round(3 + a / top * 42)}px` })))] : [
       h('div', { style: 'margin-top:14px;display:flex;justify-content:space-between;font-size:14px;line-height:18px' }, h('span', { style: 'font-weight:650' }, tr(`You spoke ${pc}%`, `Bạn nói ${pc}%`)), h('span', { class: 'sub' }, long(m.secs))),
@@ -397,15 +407,15 @@ const pages = {
       (page.asked ?? []).map(a => h('div', { style: 'margin-top:14px' }, h('p', { style: 'font-weight:650;margin-bottom:6px' }, a.q), h('div', { class: 'msg' }, a.a ?? tr('Looking…', 'Đang tìm…'))))];
     const lines = () => h('div', { style: 'display:flex;flex-direction:column;gap:12px;padding-top:14px' }, m.lines.map(l => h('div', { class: 'bub sel', style: l.me && !m.room ? 'align-self:flex-end;background:#F3F6EC;color:#0B2E27' : 'align-self:flex-start;background:#06302A' },
       h('div', { style: 'display:flex;justify-content:space-between;gap:16px;font-size:13px;line-height:17px;font-weight:650' }, !m.room && side(l.me), h('span', { style: 'font-weight:500' }, clock(l.at))), h('div', { style: 'margin-top:3px;font-size:15px;line-height:20px' }, l.text))));
-    const all_ = m.lines.map(l => `[${clock(l.at)}] ${m.room ? '' : side(l.me) + ': '}${l.text}`).join('\n');
+    const all_ = m.lines.map(l => m.file ? l.text : `[${clock(l.at)}] ${m.room ? '' : side(l.me) + ': '}${l.text}`).join('\n');
     return [bar(() => go('notes', { tab: 'meets' }), called(m), copyButton(m.summary ? `${m.summary}\n${m.todos.map(t => `- ${t.text}${m.room ? '' : ` (${side(t.who === 'me')})`}`).join('\n')}\n\n${all_}` : all_, undefined, 'ib')),
       h('div', { style: 'flex:none;padding:0 20px' }, segs([['sum', tr('Summary', 'Tóm tắt')], ['talk', tr('Transcript', 'Lời thoại')]], tab, t => go('meet', { ...page, tab: t }))),
       h('div', { class: 'pg grow', style: 'display:block;padding-bottom:16px' },
         (m.error || !m.busy && !m.lines.length) && h('p', { class: 'msg', style: 'margin-top:12px' }, m.error || tr('Nobody was heard speaking.', 'Không nghe thấy ai nói.')),
-        m.busy ? h('div', { class: 'empty', style: 'align-items:flex-start' }, mark(48, '#F3F6EC', true), h('p', { class: 'h' }, tr('Transcribing', 'Đang viết ra chữ')), h('p', { class: 'sub' }, tr(`The recording is ${long(m.secs)} long. You can carry on with other things.`, `Bản ghi ${long(m.secs)}. Bạn cứ làm việc khác.`))) : tab === 'sum' ? sum() : lines(),
-        !m.busy && h('div', { style: 'display:flex;gap:8px;margin-top:18px' },
-          !m.lines.length && h('button', { class: 'k g s2', onclick: async () => { quiet(ask('again')); setTimeout(again, 200); } }, tr('Recognize again', 'Nhận dạng lại')),
-          sure(h('button', { class: 'k g s2' }, icon('trash'), tr('Delete meeting', 'Xóa cuộc họp')), async () => { await ask('delete'); go('notes', { tab: 'meets' }); }))),
+        m.busy ? h('div', { class: 'empty', style: `align-items:flex-start${m.file ? ';height:calc(100% - 70px)' : ''}` }, mark(48, '#F3F6EC', true), h('p', { class: 'h', role: 'status', 'data-stage': m.id }, stage(m.id, writing[m.id], m.file)), h('p', { class: 'sub' }, !m.secs ? tr('You can carry on with other things.', 'Bạn cứ làm việc khác.') : tr(`The recording is ${long(m.secs)} long. You can carry on with other things.`, `Bản ghi ${long(m.secs)}. Bạn cứ làm việc khác.`))) : tab === 'sum' ? sum() : lines(),
+        (!m.busy || m.file) && h('div', { style: 'display:flex;gap:8px;margin-top:18px' },
+          !m.busy && !m.lines.length && h('button', { class: 'k g s2', onclick: async () => { quiet(ask('again')); setTimeout(again, 200); } }, tr('Recognize again', 'Nhận dạng lại')),
+          sure(h('button', { class: 'k g s2' }, icon('trash'), m.busy ? tr('Stop and delete', 'Dừng và xóa') : m.file ? tr('Delete recording', 'Xóa bản ghi') : tr('Delete meeting', 'Xóa cuộc họp')), async () => { await ask('delete'); go('notes', { tab: 'meets' }); }))),
       S.ai && m.lines.length > 0 && tab === 'sum' && h('form', { style: 'flex:none;padding:10px 20px 20px;display:grid;grid-template-columns:minmax(0,1fr) 54px;gap:10px;align-items:start', onsubmit: async e => {
         e.preventDefault();
         const text = q.value.trim(); if (!text) return;
@@ -535,7 +545,7 @@ const pages = {
     const here = () => [busy || text(tr('TinyASR turns your speech into text right on this device. It is free, works offline, and nothing is sent anywhere.', 'TinyASR viết lời nói ra chữ ngay trên máy này. Miễn phí, không cần mạng, không gửi gì đi đâu.')),
       !busy && (S.no_local ? tiny(tr('You deleted it from this device.', 'Bạn đã xóa khỏi máy này.'), h('button', { class: 'k s2', style: 'height:42px;margin-bottom:4px;flex:none', disabled: !!tongues.loading, onclick: back }, icon('down'), tr(`Download ${mb(tongues.back)}`, `Tải ${mb(tongues.back)}`)))
         : tiny(tr(`Takes ${size}.`, `Chiếm ${size}.`) + (can ? tr(' To delete it, switch to OpenRouter first.', ' Muốn xóa thì chuyển sang OpenRouter trước.') : '')))];
-    const cloud = () => [busy, text(tr('Larger models, for a price. Everything you record, meetings included, is sent to OpenRouter and the company that runs the model.', 'Model lớn hơn, có tính tiền. Mọi thứ bạn ghi, kể cả cuộc họp, được gửi tới OpenRouter và công ty chạy model.')),
+    const cloud = () => [busy, text(tr('Larger models, for a price. Everything you record, meetings and audio files included, is sent to OpenRouter and the company that runs the model.', 'Model lớn hơn, có tính tiền. Mọi thứ bạn ghi, kể cả cuộc họp và file ghi âm, được gửi tới OpenRouter và công ty chạy model.')),
       !hasKey(ROUTER) && [keyBox(ROUTER, 'OpenRouter', async () => { if (await cloudOn()) go('speech', { from: page.from }); else again(); }), h('p', { class: 'sub', style: 'margin:10px 0 16px' }, tr('Paste your key to switch. You can create one at openrouter.ai/keys.', 'Dán khóa để chuyển sang. Tạo khóa ở openrouter.ai/keys.'))],
       S.cloud && !busy && (S.no_local ? tiny(tr('Deleted. If OpenRouter can’t be reached, the recording is kept so you can try again.', 'Đã xóa. Khi không kết nối được OpenRouter, bản ghi được giữ lại để thử lại.')) : tiny(tr(`Steps in when OpenRouter can’t be reached. Takes ${size}.`, `Làm thay khi không kết nối được OpenRouter. Chiếm ${size}.`), can && sure(h('button', { class: 'k g s2', style: 'height:42px;margin-bottom:4px;flex:none', 'aria-label': tr('Delete TinyASR', 'Xóa TinyASR') }, icon('trash'), tr('Delete', 'Xóa')), async () => {
         try { await call('langs', { what: 'forget', code: '' }); toast(tr(`Deleted TinyASR and freed ${size}.`, `Đã xóa TinyASR, trống thêm ${size}.`)); } catch (e) { fail(e); }
@@ -912,7 +922,7 @@ async function draw(same) {
   const top = same ? root.querySelector('.grow')?.scrollTop : 0, rows = same && page.name === 'home' ? [...root.querySelectorAll('.it')].map(e => e.dataset.id) : [];
   kids = kids.flat(3).filter(Boolean);
   // what stays is never taken out: a message, a closing menu, the keys at the bottom
-  for (const c of [...root.children]) if (!kids.includes(c) && c !== toastEl && !(c.matches('.veil') && (same || c.inert))) c.remove();
+  for (const c of [...root.children]) if (!kids.includes(c) && c !== toastEl && c !== over && !(c.matches('.veil') && (same || c.inert))) c.remove();
   let next = root.firstChild;
   for (const k of kids) if (k === next) next = next.nextSibling; else root.insertBefore(k, next);
   if (top) { const g = root.querySelector('.grow'); if (g) g.scrollTop = top; }
@@ -933,7 +943,7 @@ function arrive(kids, same, rows) {
   if (same || !shown.name) return;
   const way = Math.sign(place(page) - place(shown)) || (tab ? slid : Math.sign(order.indexOf(page.name) - order.indexOf(shown.name)));
   for (const k of kids) {
-    if (k.matches('.nav,.flood,#talk,#glow,.toast')) continue;
+    if (k.matches('.nav,.flood,.pair,#glow,.toast,.drop')) continue;
     if (k.matches('.bar')) { if (!tab) move(k.firstChild, [{ opacity: 0 }, { opacity: 1 }], 200, 'ease-out'); continue; }
     if (tab && k.querySelector('.tabs') && !k.matches('.pg')) continue;
     move(k, [{ opacity: 0, transform: `translateX(${way * 26}px)` }, { opacity: 1, transform: 'none' }], 260);
@@ -963,7 +973,7 @@ on('state', v => {
 });
 on('live', v => { words = v; if (talk.phase === 'listening') light(); });
 on('history', news);
-on('meeting', () => { if (page.name === 'meet' || page.name === 'notes' && page.tab === 'meets') again(); });
+on('meeting', id => { if (page.name === 'meet' && page.id === id || page.name === 'notes' && page.tab === 'meets') again(); });
 on('perms', p => { B.perms = p; if (['welcome', 'settings'].includes(page.name)) again(); });
 // words spoken into this window go where its cursor is
 on('insert', text => {

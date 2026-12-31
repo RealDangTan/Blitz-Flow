@@ -18,8 +18,8 @@ jobs:
       - run: cargo test --release -p blitz-core
       - name: A real recording comes out right
         run: |
-          cargo run -q --release -p blitz-core --example bench models packs auto:en,vi tests/audio/vi.wav | tee out.txt
-          grep -qi "$(cat tests/audio/vi.txt)" out.txt
+          cargo run -q --release -p blitz-core --example bench models packs auto:en,vi tests/audio/vi.wav tests/audio/vi.mp3 tests/audio/vi.m4a tests/audio/vi.opus | tee out.txt
+          [ "$(grep -ci "$(cat tests/audio/vi.txt)" out.txt)" = 4 ]
 
   ui:
     runs-on: ubuntu-latest

@@ -1,4 +1,5 @@
-//! A meeting is two recordings, the microphone and what the computer plays, merged into one conversation.
+//! A meeting is two recordings, the microphone and what the computer plays, merged into one conversation. A sound file
+//! brought in from elsewhere is kept the same way, as a meeting in one room.
 use crate::{asr::Word, tr};
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +37,8 @@ pub struct Meeting {
     pub secs: f32,
     /// In person: one microphone hears everybody, so every line stands under `me` and has no name.
     pub room: bool,
+    /// Brought in as a file, whose name is the title.
+    pub file: bool,
     pub lines: Vec<Line>,
     /// Seconds each side spoke in each of 36 equal slices.
     pub me: Vec<f32>,
@@ -48,6 +51,9 @@ pub struct Meeting {
 }
 
 const SLICES: usize = 36;
+/// Seconds after which somebody who never pauses gets a new line, at the end of a sentence. Only in a file: it may be a
+/// lecture of an hour.
+const LONG: f32 = 20.0;
 
 /// The two sides, as the transcript for the AI calls them.
 pub fn me() -> &'static str {
@@ -77,7 +83,7 @@ impl Meeting {
         let mut lines: Vec<(Line, f32)> = vec![];
         for (side, w) in all {
             let n = lines.len();
-            let open = (n.saturating_sub(2)..n).rev().find(|&k| lines[k].0.me == side && w.s - lines[k].1 < 1.2);
+            let open = (n.saturating_sub(2)..n).rev().find(|&k| lines[k].0.me == side && w.s - lines[k].1 < 1.2).filter(|&k| !(self.file && w.s - lines[k].0.at > LONG && lines[k].0.text.ends_with(['.', '?', '!', '…', '。', '？', '！', '।', '؟'])));
             match open {
                 Some(k) => {
                     lines[k].0.text.push(' ');
@@ -94,7 +100,7 @@ impl Meeting {
         self.lines.iter().map(|l| format!("[{}:{:02}] {}{}", l.at as u32 / 60, l.at as u32 % 60, name(l), l.text)).collect::<Vec<_>>().join("\n")
     }
     pub fn apply(&mut self, v: &serde_json::Value) {
-        if let Some(t) = v["title"].as_str().filter(|t| !t.trim().is_empty()) {
+        if let Some(t) = v["title"].as_str().filter(|t| !self.file && !t.trim().is_empty()) {
             self.title = t.trim().chars().take(60).collect();
         }
         self.summary = v["summary"].as_str().unwrap_or("").trim().into();
@@ -122,5 +128,17 @@ mod tests {
         assert!(m.transcript().starts_with("[0:00] chào anh\n"));
         m.fill(&[], &[], 0.0);
         assert!(m.lines.is_empty());
+    }
+    #[test]
+    fn a_file_keeps_its_name_and_a_long_speech_gets_lines() {
+        let mut m = Meeting { room: true, file: true, title: "Bài 1".into(), ..Default::default() };
+        let all: Vec<Word> = (0..100).map(|i| w(if i % 7 == 6 { "xong." } else { "nói" }, i as f32 * 0.5)).collect();
+        m.fill(&all, &[], 50.0);
+        assert_eq!(m.lines.iter().map(|l| l.at).collect::<Vec<_>>(), [0.0, 21.0, 42.0]);
+        m.apply(&serde_json::json!({"title": "Họp", "summary": "Xong."}));
+        assert_eq!((m.title.as_str(), m.summary.as_str()), ("Bài 1", "Xong."));
+        m.file = false;
+        m.fill(&all, &[], 50.0);
+        assert_eq!(m.lines.len(), 1);
     }
 }

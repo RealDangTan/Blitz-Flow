@@ -136,7 +136,9 @@ impl Engine {
         if have.len() < 2 {
             return have.first().copied().unwrap_or("en").into();
         }
-        let x = tinyasr::lid::first_30s(audio, 16_000);
+        // a long recording may begin with silence, which has no language
+        let from = if audio.len() > 30 * SR { speech(audio).first().map_or(0, |s| (s.0 * SR as f32) as usize) } else { 0 };
+        let x = tinyasr::lid::first_30s(&audio[from.min(audio.len())..], 16_000);
         let hear = |c: &[&str]| self.lid().ok().and_then(|m| m.detect(x, c));
         let others: Vec<&str> = have.iter().copied().filter(|l| *l != "en").collect();
         match hear(&have) {

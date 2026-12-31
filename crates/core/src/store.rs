@@ -247,7 +247,7 @@ impl Store {
         for m in &mut data.meetings {
             if m.busy {
                 m.busy = false;
-                m.error = tr("BlitzFlow was closed before this meeting was written down.", "App đã tắt trước khi viết xong cuộc họp này.").into();
+                m.error = tr("BlitzFlow was closed before this recording was written down.", "App đã tắt trước khi viết xong bản ghi này.").into();
             }
             // also up to 0.1.5: what the screens now say by themselves, in either language
             if ["Cuộc họp sáng", "Cuộc họp trưa", "Cuộc họp chiều", "Cuộc họp tối"].contains(&m.title.as_str()) {

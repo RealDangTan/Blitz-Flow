@@ -115,13 +115,22 @@ ul,ol{list-style:none}
 .mi:hover{background:#E6EFE3}
 .mi[aria-selected=true]{font-weight:700;background:#C5E8DA}
 .mi:focus-visible{outline-color:#1A725D;outline-offset:-3px}
-.talk{flex:none;height:116px;margin:0 20px;border-radius:30px;padding:6px 8px 13px;position:relative;z-index:6}
+.pair{position:relative;flex:none;height:116px;margin:0 20px}
+.talk{height:100%;margin-right:76px;border-radius:30px;padding:6px 8px 13px;position:relative;z-index:6;transition:background 160ms,box-shadow 260ms,margin-right 200ms cubic-bezier(.2,.8,.2,1)}
+/* while somebody talks the key needs the room, and the yellow light covers the small one */
+#app.on .talk{margin-right:0}
+.bring{position:absolute;right:0;top:0;bottom:0;width:68px;border-radius:26px;padding:6px 6px 13px}
+.bring .big{border-radius:21px}
+.bring .big:active{transform:translateY(4px)}
+.bring .cap{left:7px;right:7px;top:5px;bottom:18px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+.drop{position:absolute;inset:0;z-index:14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 40px;text-align:center;background:rgba(3,28,23,.88);pointer-events:none}
 .talk .big{border-radius:24px}
 .talk .cap{left:11px;right:11px;top:5px;bottom:18px;border-radius:19px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 18px 1px 20px;box-sizing:border-box}
 /* the drawing has air around it; without this it stands further in than the words below */
 .kl>svg{margin-left:-3px}
-.talk .d{font-size:28px;line-height:32px;font-weight:800;font-stretch:116%;letter-spacing:-.03em;white-space:nowrap}
+.talk .d{font-size:min(28px,7vw);line-height:32px;font-weight:800;font-stretch:116%;letter-spacing:-.03em;white-space:nowrap}
 .kl{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:650}
+@media (max-width:359px){.talk{margin-right:64px}.bring{width:56px}.talk .cap{padding:0 12px 1px 15px}}
 .kl span:nth-child(2){flex:1}
 .flood{position:absolute;inset:0;z-index:5;pointer-events:none;clip-path:circle(0 at 50% calc(100% - 150px));transition:clip-path 460ms cubic-bezier(.3,.7,.2,1);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 .on .flood{clip-path:circle(150% at 50% calc(100% - 150px));pointer-events:auto}

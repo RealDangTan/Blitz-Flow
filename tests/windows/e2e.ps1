@@ -49,7 +49,7 @@ function Text($name) { if (Test-Path "$Out/$name.txt") { [IO.File]::ReadAllText(
 function Hist { @(Get-Content "$data/history.jsonl" -Encoding utf8 -ErrorAction Ignore | ForEach-Object { $_ | ConvertFrom-Json }) }
 function Until($secs, $f) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $secs) { if (& $f) { return $t.Elapsed.TotalSeconds }; Start-Sleep -Milliseconds 40 }; -1 }
 
-$env:BLITZFLOW_DATA = $data; $env:BLITZFLOW_MODELS = $Models; $env:BLITZFLOW_TEST_WAV = "$root/tests/audio/vi.wav"; $env:BLITZFLOW_TEST_PORT = '9222'
+$env:BLITZFLOW_DATA = $data; $env:BLITZFLOW_MODELS = $Models; $env:BLITZFLOW_TEST_WAV = "$root/tests/audio/vi.wav"; $env:BLITZFLOW_TEST_PORT = '9222'; $env:BLITZFLOW_TEST_FILE = "$root/tests/audio/vi.m4a"
 $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr.txt"
 $t = Until 40 { [W]::Of($app.Id) -match '^4[23]\dx7' -or [W]::Of($app.Id) -match '^\d{3}x\d{3} ' }
 # settings from before 0.1.3, when Vietnamese came with the app: it is fetched once more by itself

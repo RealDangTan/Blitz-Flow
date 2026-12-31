@@ -149,6 +149,22 @@ extern "system" fn Java_vn_blitz_flow_Native_perms(mut e: JNIEnv, _: JObject, js
     let v: Value = serde_json::from_str(&string(&mut e, &json)).unwrap_or_default();
     crate::forward("perms", v);
 }
+/// Sound files the user picked, as [[file descriptor, name], …]. Each descriptor is ours to close.
+#[unsafe(no_mangle)]
+extern "system" fn Java_vn_blitz_flow_Native_picked(mut e: JNIEnv, _: JObject, json: JString) {
+    use std::os::fd::FromRawFd;
+    let v: Vec<(i32, String)> = serde_json::from_str(&string(&mut e, &json)).unwrap_or_default();
+    // SAFETY: Kotlin detached them, so nobody else closes or uses them
+    let files = v.into_iter().map(|(fd, name)| (unsafe { std::fs::File::from_raw_fd(fd) }, name)).collect();
+    if let Some(c) = crate::flow::get() && let Err(e) = c.bring(files) {
+        c.say("oops", e.into());
+    }
+}
+#[unsafe(no_mangle)]
+extern "system" fn Java_vn_blitz_flow_Native_missed(mut e: JNIEnv, _: JObject, why: JString) {
+    let w = string(&mut e, &why);
+    crate::forward("oops", w.into());
+}
 #[unsafe(no_mangle)]
 extern "system" fn Java_vn_blitz_flow_Native_copied(_: JNIEnv, _: JObject, item: jlong) {
     if let Some(c) = crate::flow::get() {

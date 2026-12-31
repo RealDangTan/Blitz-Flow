@@ -13,7 +13,7 @@
 [![74 languages](https://img.shields.io/badge/languages-74-f3f6ec?style=flat-square&labelColor=06302a)](#74-languages)
 [![Written in Rust](https://img.shields.io/badge/written%20in-Rust-ff7a5b?style=flat-square&labelColor=06302a)](#under-the-hood)
 
-**[Download](#download)** · **[Clean-up](#talk-the-way-you-talk)** · **[Languages](#74-languages)** · **[Floating button](#a-small-button-at-the-edge-of-your-screen)** · **[Meetings](#meetings)** · **[AI](#ai-only-if-you-want-it)** · **[Phone](#on-your-phone)** · **[Shortcuts](#shortcuts)** · **[Privacy](#privacy)** · **[Under the hood](#under-the-hood)**
+**[Download](#download)** · **[Clean-up](#talk-the-way-you-talk)** · **[Languages](#74-languages)** · **[Floating button](#a-small-button-at-the-edge-of-your-screen)** · **[Audio files](#audio-files)** · **[Meetings](#meetings)** · **[AI](#ai-only-if-you-want-it)** · **[Phone](#on-your-phone)** · **[Shortcuts](#shortcuts)** · **[Privacy](#privacy)** · **[Under the hood](#under-the-hood)**
 
 </div>
 
@@ -140,6 +140,16 @@ On a computer, the button hides at one of the four edges of the screen and slide
 
 **Switching apps doesn't lose your text.** If you move away while speaking, or there is no text box to type into, your words wait in a small panel with a Copy button.
 
+## Audio files
+
+Already have a recording? Press the small file key next to **Hold to talk**, choose one or more files, and BlitzFlow writes down what was said. On a computer you can also drop files anywhere on the window.
+
+- **Files it reads:** MP3, M4A, AAC, WAV, FLAC, OGG, Opus, AIFF, CAF and the sound of MP4, MOV, MKV and WebM videos. That covers voice memos, most chat apps and most phone recorders. AMR, WMA and surround sound are not supported.
+- **Long recordings are fine.** You see how far it is, and can use BlitzFlow for other things meanwhile. Several files are done one after another.
+- **Copy** gives you the plain text. The page also shows the time of each paragraph and, with AI turned on, a summary and a box for questions.
+
+The text is kept under Notes, Meetings. Your file is not changed, and BlitzFlow deletes its own working copy once the text is there.
+
 ## Meetings
 
 <table>
@@ -196,7 +206,7 @@ On Windows, select text in any app and press <code>Alt 1</code> to polish it, <c
 
 ### Larger speech models, if you prefer them
 
-Under Settings, Speech recognition, you can let a model on OpenRouter turn your speech into text, billed to your own key. The list shows what an hour of speech costs. TinyASR then only steps in when OpenRouter can't be reached, and on Windows and Android you can delete it to free the space. Your recordings, meetings included, are sent to OpenRouter for as long as this is on.
+Under Settings, Speech recognition, you can let a model on OpenRouter turn your speech into text, billed to your own key. The list shows what an hour of speech costs. TinyASR then only steps in when OpenRouter can't be reached, and on Windows and Android you can delete it to free the space. Your recordings, meetings and audio files included, are sent to OpenRouter for as long as this is on.
 
 ## On your phone
 
@@ -249,7 +259,7 @@ About 6,500 lines of Rust, plus an interface in plain HTML, CSS and JavaScript. 
 ```mermaid
 flowchart LR
   subgraph device["Your device"]
-    mic["Microphone"] --> asr["<b>TinyASR</b><br/>speech to words"]
+    mic["Microphone<br/>or audio file"] --> asr["<b>TinyASR</b><br/>speech to words"]
     asr --> tidy["<b>Clean-up</b><br/>fillers, corrections, lists"]
     tidy --> words["<b>Dictionary, snippets</b>"]
     words --> type["<b>Typed</b> at your cursor"]
@@ -298,6 +308,6 @@ Android only installs over an earlier version signed with the same key: add `AND
 
 ## Credits
 
-Speech recognition by Telegram's [TinyASR](https://github.com/dkaraush/tinyasr), [Apache-2.0](vendor/tinyasr/LICENSE). App framework by [Tauri](https://tauri.app). The Archivo and Reddit Sans fonts are under the SIL OFL 1.1.
+Speech recognition by Telegram's [TinyASR](https://github.com/dkaraush/tinyasr), [Apache-2.0](vendor/tinyasr/LICENSE). Audio files are read by [Symphonia](https://github.com/pdeljanov/Symphonia) and [symphonia-opus](https://github.com/jiztastamablastamarang/symphonia-opus), both MPL-2.0. App framework by [Tauri](https://tauri.app). The Archivo and Reddit Sans fonts are under the SIL OFL 1.1.
 
 <sub>The names, sentences and numbers in the pictures are sample data. The animation at the top is an illustration.</sub>

@@ -1,6 +1,6 @@
 //! 16 kHz mono 16-bit WAV, the only format the app writes.
 use std::fs::File;
-use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
+use std::io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 pub const RATE: u32 = 16_000;
@@ -103,6 +103,62 @@ pub fn read(p: &Path) -> io::Result<Vec<f32>> {
     Err(bad())
 }
 
+/// One of our own recordings, some minutes at a time: hours of sound would not fit in the memory of a phone.
+pub struct Parts {
+    f: BufReader<File>,
+    /// Samples given out, and in the file.
+    at: u64,
+    pub all: u64,
+    rest: Vec<f32>,
+}
+
+/// Samples in a part. The last one may be a fifth longer, so that no part is too short to tell its language.
+const PART: usize = 300 * RATE as usize;
+
+impl Parts {
+    pub fn open(p: &Path) -> io::Result<Self> {
+        let mut f = File::open(p)?;
+        // the header of a recording that ended in a crash says too little
+        let all = f.metadata()?.len().saturating_sub(44) / 2;
+        f.seek(SeekFrom::Start(44))?;
+        Ok(Self { f: BufReader::new(f), at: 0, all, rest: vec![] })
+    }
+}
+
+/// Where to cut `x` so that no word is: in the middle of the quietest 0.4 s of its last minute.
+fn pause(x: &[f32]) -> usize {
+    const N: usize = 640;
+    let from = x.len().saturating_sub(60 * RATE as usize);
+    let e: Vec<f32> = x[from..].chunks_exact(N).map(|c| c.iter().map(|v| v * v).sum()).collect();
+    let sums = e.windows(10).map(|w| w.iter().sum::<f32>());
+    sums.enumerate().min_by(|a, b| a.1.total_cmp(&b.1)).map_or(x.len(), |(i, _)| from + (i + 5) * N)
+}
+
+/// Each part with the second it starts at.
+impl Iterator for Parts {
+    type Item = io::Result<(f32, Vec<f32>)>;
+    fn next(&mut self) -> Option<Self::Item> {
+        let left = (self.all - self.at) as usize;
+        if left == 0 {
+            return None;
+        }
+        let last = left <= PART / 5 * 6;
+        let mut b = vec![0; (if last { left } else { PART } - self.rest.len()) * 2];
+        if let Err(e) = self.f.read_exact(&mut b) {
+            self.at = self.all;
+            return Some(Err(e));
+        }
+        let mut x = std::mem::take(&mut self.rest);
+        x.extend(b.chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0));
+        if !last {
+            self.rest = x.split_off(pause(&x));
+        }
+        let from = self.at as f32 / RATE as f32;
+        self.at += x.len() as u64;
+        Some(Ok((from, x)))
+    }
+}
+
 /// 16 kHz sound at the rate a loudspeaker wants.
 pub fn at_rate(x: &[f32], rate: u32) -> Vec<f32> {
     const HIGH: u32 = 48_000;
@@ -178,6 +234,29 @@ mod tests {
         std::fs::write(&p, b"nope").unwrap();
         assert!(read(&p).is_err());
         std::fs::remove_file(&p).ok();
+    }
+    #[test]
+    fn long_recordings_come_in_parts_cut_at_pauses() {
+        let p = std::env::temp_dir().join(format!("blitz-parts-{}.wav", std::process::id()));
+        // half a second of quiet every ten seconds
+        let x: Vec<f32> = (0..700 * RATE).map(|i| if i % 160_000 < 8_000 { 0.0 } else { 0.25 }).collect();
+        write(&p, &x).unwrap();
+        let mut n = 0;
+        let mut starts = vec![];
+        for r in Parts::open(&p).unwrap() {
+            let (at, y) = r.unwrap();
+            assert!((at - n as f32 / RATE as f32).abs() < 0.001 && y.len() <= PART / 5 * 6);
+            assert!(n == 0 || n % 160_000 < 8_000 && x[n] == 0.0, "cut at {at}");
+            assert!(y.iter().zip(&x[n..]).all(|(a, b)| (a - b).abs() < 1e-3));
+            n += y.len();
+            starts.push(at);
+        }
+        assert_eq!((n, starts.len()), (x.len(), 3));
+        write(&p, &x[..350 * RATE as usize]).unwrap();
+        assert_eq!(Parts::open(&p).unwrap().count(), 1);
+        write(&p, &[]).unwrap();
+        assert_eq!(Parts::open(&p).unwrap().count(), 0);
+        std::fs::remove_file(p).ok();
     }
     #[test]
     fn plays_at_any_rate() {

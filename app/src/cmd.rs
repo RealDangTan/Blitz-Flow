@@ -258,8 +258,9 @@ fn stats() -> R<Value> {
 fn meetings() -> R<Value> {
     let c = core()?;
     let rec = flow::lock(&c.meeting).as_ref().map(|r: &meet::Running| json!({"secs": r.start.elapsed().as_secs(), "alone": r.alone, "room": r.room, "id": r.id}));
+    let writing = flow::lock(&c.writing).clone();
     let s = c.store();
-    Ok(json!({"rec": rec, "list": s.data.meetings}))
+    Ok(json!({"rec": rec, "writing": writing, "list": s.data.meetings}))
 }
 #[tauri::command]
 async fn meet(what: String, id: u64, text: String, on: bool) -> R<String> {
@@ -284,6 +285,17 @@ async fn meet(what: String, id: u64, text: String, on: bool) -> R<String> {
 mod desk {
     use super::*;
     use tauri::Manager;
+    /// Asks for sound files to turn into text.
+    #[tauri::command]
+    pub async fn bring(win: tauri::WebviewWindow) -> R {
+        use tauri_plugin_dialog::DialogExt;
+        // no test can press the keys of the system's own window
+        if let Some(p) = std::env::var_os("BLITZFLOW_TEST_FILE") {
+            return crate::take(vec![p.into()]);
+        }
+        let ask = win.dialog().file().set_parent(&win).set_title(tr("Choose recordings", "Chọn file ghi âm")).add_filter(tr("Sound and video", "Âm thanh và video"), &blitz_core::sound::KINDS);
+        crate::take(ask.blocking_pick_files().unwrap_or_default().into_iter().filter_map(|f| f.into_path().ok()).collect())
+    }
     #[tauri::command]
     pub fn window(app: AppHandle, what: &str, dpr: Option<f64>) {
         let w = app.get_webview_window("main");
@@ -329,6 +341,11 @@ mod desk {
 #[cfg(mobile)]
 mod desk {
     use super::*;
+    /// Android's own list of files opens; what the user picks comes back through `Native.picked`.
+    #[tauri::command]
+    pub fn bring() {
+        os::setup("files");
+    }
     #[tauri::command]
     pub fn window(app: AppHandle, what: &str) {
         let _ = (app, what);
@@ -377,5 +394,5 @@ fn update(what: String) -> R<Value> {
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_plan, speech_models, ai_try, ai_bill, ai_account, stats, meetings, meet, update, langs, desk::window, desk::dock, desk::play]
+    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_plan, speech_models, ai_try, ai_bill, ai_account, stats, meetings, meet, update, langs, desk::window, desk::dock, desk::play, desk::bring]
 }

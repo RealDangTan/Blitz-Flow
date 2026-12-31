@@ -31,6 +31,7 @@ export const pause = ms => new Promise(r => setTimeout(r, still.matches ? 0 : ms
 
 const P = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',
+  file: '<path d="M6 3.500h8l4.500 4.500v12.500H6z"/><path d="M14 3.500V8h4.500M9.200 14v2.500M12.250 11.500v7M15.300 13.500v3"/>',
   note: '<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8.500 8.500h7M8.500 12h4"/>',
   word: '<path d="M4 18 8.500 6 13 18M5.600 14h5.800"/><path d="M20 11v7M20 14.500a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/>',
   write: '<path d="M4 7h10M4 12h7M4 17h5"/><path d="m13 19 1-3.500L19.500 10l2.500 2.500L16.500 18z"/>',

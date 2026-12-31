@@ -43,6 +43,8 @@ pub struct Core {
     /// One key for each API address; none is ever sent to another address.
     pub keys: Mutex<BTreeMap<String, String>>,
     pub meeting: Mutex<Option<crate::meet::Running>>,
+    /// The recordings being turned into text right now, and how far each one is in percent.
+    pub writing: Mutex<BTreeMap<u64, u8>>,
     pub emit: OnceLock<Box<dyn Fn(&str, Value) + Send + Sync>>,
 }
 
@@ -55,7 +57,7 @@ pub fn core(data: &Path, models: &Path) -> Arc<Core> {
         let sealed = os::unseal(&std::fs::read(store.dir().join("key")).unwrap_or_default());
         // up to 0.1.5 the file held one key, OpenRouter's
         let keys = serde_json::from_str(&sealed).unwrap_or_else(|_| BTreeMap::from([(llm::OPENROUTER.to_string(), sealed)]));
-        let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models, data.join("models")), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), keys: Mutex::new(keys), meeting: Mutex::default(), emit: OnceLock::new() });
+        let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models, data.join("models")), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), keys: Mutex::new(keys), meeting: Mutex::default(), writing: Mutex::default(), emit: OnceLock::new() });
         c.store().purge(store::now()).ok();
         let e = c.clone();
         // the first dictation should not wait for the model to load

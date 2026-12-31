@@ -1,8 +1,10 @@
-//! Recording a meeting: two files while it runs, words afterwards, a summary if the AI is on.
+//! Recording a meeting: two files while it runs, words afterwards, a summary if the AI is on. Sound files from elsewhere
+//! join in at the words.
 use crate::{flow::{Core, lock}, mic};
-use blitz_core::{llm::{self, Task}, meeting::Meeting, store, tr, wav};
+use blitz_core::{asr::Word, llm::{self, Task}, meeting::Meeting, sound, store, tr, wav};
 use serde_json::json;
-use std::path::PathBuf;
+use std::fs::File;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -125,17 +127,96 @@ impl Core {
         Ok(())
     }
 
-    /// Turns the two recordings into a conversation. Also used to try again.
-    pub fn meet_write(&self, id: u64) {
-        let secs = self.store().data.meetings.iter().find(|m| m.id == id).map_or(0.0, |m| m.secs);
-        let mut err = None;
-        let [me, them] = files(self, id).map(|p| {
-            if !p.exists() {
-                return vec![];
+    /// Takes in sound files, each with its name. They are written down one after another; the screens hear at once.
+    pub fn bring(self: &Arc<Self>, files: Vec<(File, String)>) -> Result<(), String> {
+        /// Two at a time would only slow each other down.
+        static LINE: Mutex<()> = Mutex::new(());
+        let mut todo = vec![];
+        {
+            let mut s = self.store();
+            for (f, name) in files {
+                let id = store::now().max(s.data.meetings.iter().map(|m| m.id + 1).max().unwrap_or(0));
+                let title = Path::new(&name).file_stem().map_or(name.clone(), |n| n.to_string_lossy().trim().chars().take(60).collect());
+                s.data.meetings.insert(0, Meeting { id, title, room: true, file: true, busy: true, ..Default::default() });
+                todo.push((id, f, name));
             }
-            let r = wav::read(&p).map_err(|e| e.to_string()).and_then(|x| self.hear(&x));
-            r.map(|t| t.0.words).unwrap_or_else(|e| { err = Some(e); vec![] })
+            s.save_data().map_err(|e| e.to_string())?;
+        }
+        if todo.is_empty() {
+            return Ok(());
+        }
+        self.say("brought", json!(todo.iter().map(|t| t.0).collect::<Vec<_>>()));
+        let c = self.clone();
+        std::thread::spawn(move || for (id, f, name) in todo {
+            let _turn = lock(&LINE);
+            if let Err(e) = c.take_in(id, f, &name) {
+                let gone = !c.wanted(id);
+                c.meet_delete(id).ok();
+                c.say("meeting", json!(id));
+                if !gone {
+                    c.say("oops", json!(format!("{name}: {e}")));
+                }
+                continue;
+            }
+            c.meet_write(id);
         });
+        Ok(())
+    }
+    /// Turns a file into a recording of our own. The user's file stays as it is.
+    fn take_in(&self, id: u64, f: File, name: &str) -> Result<(), String> {
+        if !self.wanted(id) {
+            return Err(String::new());
+        }
+        self.wrote(id, 0);
+        let [to, _] = files(self, id);
+        let part = to.with_extension("part");
+        let secs = sound::convert(f, name, &part, || self.wanted(id))?;
+        std::fs::rename(part, to).map_err(|e| e.to_string())?;
+        self.meet_edit(id, |m| m.secs = secs);
+        Ok(())
+    }
+    /// Nobody deleted it meanwhile.
+    fn wanted(&self, id: u64) -> bool {
+        self.store().data.meetings.iter().any(|m| m.id == id)
+    }
+    fn wrote(&self, id: u64, pct: u8) {
+        lock(&self.writing).insert(id, pct);
+        self.say("wrote", json!([id, pct]));
+    }
+
+    /// The words of one recording. `far` hears which part of it is done.
+    fn words(&self, id: u64, p: &Path, far: impl Fn(f32)) -> Result<Vec<Word>, String> {
+        let parts = wav::Parts::open(p).map_err(|e| e.to_string())?;
+        let (all, mut words) = (parts.all.max(1) as f32 / wav::RATE as f32, vec![]);
+        for part in parts {
+            let (at, x) = part.map_err(|e| e.to_string())?;
+            if !self.wanted(id) {
+                break;
+            }
+            words.extend(self.hear(&x)?.0.words.into_iter().map(|w| Word { s: w.s + at, e: w.e + at, ..w }));
+            far((at + x.len() as f32 / wav::RATE as f32) / all);
+        }
+        Ok(words)
+    }
+
+    /// Turns the recordings into a conversation. Also used to try again.
+    pub fn meet_write(&self, id: u64) {
+        let Some((secs, file)) = self.store().data.meetings.iter().find(|m| m.id == id).map(|m| (m.secs, m.file)) else { return };
+        let there = files(self, id).map(|p| p.exists().then_some(p));
+        let n = there.iter().flatten().count();
+        let mut err = (file && n == 0).then(|| tr("The recording is no longer here. Choose the file again.", "Bản ghi không còn. Chọn lại file.").to_string());
+        self.wrote(id, 0);
+        let mut done = 0;
+        let [me, them] = there.map(|p| {
+            let Some(p) = p else { return vec![] };
+            let r = self.words(id, &p, |part| self.wrote(id, ((done as f32 + part) / n as f32 * 100.0) as u8));
+            done += 1;
+            r.unwrap_or_else(|e| { err = Some(e); vec![] })
+        });
+        lock(&self.writing).remove(&id);
+        if !self.wanted(id) {
+            return;
+        }
         self.meet_edit(id, |m| {
             m.fill(&me, &them, secs);
             m.busy = false;
@@ -173,7 +254,11 @@ impl Core {
         self.ask_ai(&Task::Ask { q, room }, &t, &[], Duration::from_secs(60), None)
     }
     pub fn meet_delete(&self, id: u64) -> Result<(), String> {
-        files(self, id).iter().for_each(|p| { std::fs::remove_file(p).ok(); });
+        lock(&self.writing).remove(&id);
+        for p in files(self, id) {
+            std::fs::remove_file(p.with_extension("part")).ok();
+            std::fs::remove_file(p).ok();
+        }
         let mut s = self.store();
         s.data.meetings.retain(|m| m.id != id);
         s.save_data().map_err(|e| e.to_string())
