@@ -40,7 +40,7 @@ fn tell(c: &Core, phase: &'static str, pct: u8, text: String) {
     }
     c.say("update", state(c));
 }
-/// For tests: a local server in place of GitHub.
+/// For tests: a local server in place of GitHub. On Android a finished check then also presses the button.
 fn test(c: &Core) -> Option<String> {
     let f = c.store().dir().join("test.update");
     // on Android only root or the app itself can put a file here
@@ -140,6 +140,9 @@ pub fn begin(c: &Arc<Core>, open: impl Fn() -> bool + Send + 'static) {
             if !matches!(phase, "ready" | "loading" | "installing") && now.saturating_sub(last) > if phase == "error" { EVERY / 12 } else { EVERY } {
                 last = now;
                 check(&c);
+            }
+            if cfg!(target_os = "android") && fast && lock(&UP).phase == "found" {
+                go(&c).ok();
             }
             if !cfg!(windows) {
                 continue;

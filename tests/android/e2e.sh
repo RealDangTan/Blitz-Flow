@@ -45,18 +45,19 @@ T=3 tap; sleep 7
 # every tap must open it, not just the first
 n=0; for i in 1 2 3 4 5; do B=$(box); tap; sleep 3; if adb shell appops get $P RECORD_AUDIO | grep -q running; then n=$((n + 1)); else echo "     tap $i at $B did nothing"; shot "8-tap-$i"; fi; T=3 tap; sleep 7; done
 [ $n = 5 ]; check "five taps open the microphone five times" $? "$n"
-# an update: found on a (local) release page, fetched, handed to Android, confirmed by the user, installed over this one
-node "$(dirname "$0")/../windows/release.cjs" "$APK" BlitzFlow-android-arm64.apk 10.0.2.2 > "$OUT/release.txt" & SRV=$!
-adb shell am force-stop $P; adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
+# an update: found on a (local) release page, fetched, handed to Android, confirmed by the user, installed over this one.
+# It runs from the service: drawing the app's window a second time makes the emulator program crash.
+node "$(dirname "$0")/../windows/release.cjs" "$APK" BlitzFlow-android-arm64.apk 10.0.2.2 > "$OUT/release.txt" & SRV=$!; trap 'kill $SRV 2>/dev/null' EXIT
+adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
+adb shell settings put secure enabled_accessibility_services '""'; adb shell input keyevent HOME; sleep 2; adb shell am force-stop $P
 adb shell "echo http://10.0.2.2:8123/list.json > /data/data/$P/files/test.update; chown \$(stat -c %u:%g /data/data/$P/files) /data/data/$P/files/test.update; restorecon /data/data/$P/files/test.update"
-W=$(adb shell dumpsys package $P | grep -m1 lastUpdateTime)
-adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 15
-press() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; set -- $(adb shell cat /sdcard/u.xml | grep -oE "<node[^>]*(text|content-desc)=\"($1)\"[^>]*>" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+'); [ $# -ge 4 ] && adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); }
-press "Để sau|Bỏ qua"; sleep 3; press "Cài đặt, có bản mới"; sleep 3; shot 9-update
-press "Cập nhật"; sleep 20; shot 9-update-ask
-press "Update|UPDATE|Install|INSTALL"; for _ in $(seq 20); do sleep 2; [ "$(adb shell dumpsys package $P | grep -m1 lastUpdateTime)" != "$W" ] && break; done; shot 9-update-done
-[ "$(adb shell dumpsys package $P | grep -m1 lastUpdateTime)" != "$W" ]; check "an update installs over the app" $? "$W; $(cat "$OUT/release.txt")"
-kill $SRV
+stamp() { adb shell dumpsys package $P | grep -m1 lastUpdateTime; }
+W=$(stamp); adb logcat -c
+adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1
+press() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; set -- $(adb shell cat /sdcard/u.xml | grep -oE "<node[^>]*text=\"($1)\"[^>]*>" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+'); [ $# -ge 4 ] && adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); }
+for _ in $(seq 40); do sleep 2; adb shell dumpsys activity activities | grep -qE "ResumedActivity.*packageinstaller" && break; [ "$(stamp)" != "$W" ] && break; done; sleep 2; shot 9-update-ask
+press "Update|UPDATE|Install|INSTALL"; for _ in $(seq 20); do sleep 2; [ "$(stamp)" != "$W" ] && break; done; sleep 2; shot 9-update-done
+[ "$(stamp)" != "$W" ]; check "an update installs over the app" $? "$W; $(cat "$OUT/release.txt"); $(adb logcat -d | grep -iE "PackageInstaller|blitz|ActivityTaskManager" | tail -15)"
 adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1
 adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|blitz" | tail -30 > "$OUT/log.txt"; grep -A12 "FATAL EXCEPTION" "$OUT/log.txt"
 exit $bad
