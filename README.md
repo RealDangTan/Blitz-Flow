@@ -8,7 +8,7 @@
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/ledangtan53)
 [![VietQR](https://img.shields.io/badge/VietQR-Techcombank-e2231a?style=for-the-badge)](#support-the-project)
 
-[![Latest version](https://img.shields.io/github/v/release/RealDangTan/Blitz-Flow?include_prereleases&style=flat-square&label=download&labelColor=06302a&color=ffe23d)](https://github.com/RealDangTan/Blitz-Flow/releases)
+[![Latest version](https://img.shields.io/github/v/release/RealDangTan/Blitz-Flow?style=flat-square&label=download&labelColor=06302a&color=ffe23d)](https://github.com/RealDangTan/Blitz-Flow/releases)
 [![Your voice stays on your device](https://img.shields.io/badge/your%20voice-stays%20on%20device-9ad9c2?style=flat-square&labelColor=06302a)](#privacy)
 [![74 languages](https://img.shields.io/badge/languages-74-f3f6ec?style=flat-square&labelColor=06302a)](#74-languages)
 [![Written in Rust](https://img.shields.io/badge/written%20in-Rust-ff7a5b?style=flat-square&labelColor=06302a)](#under-the-hood)
@@ -56,28 +56,7 @@ A star on this repository helps too.
 
 English works as soon as you install. Most other languages are [one download each](#74-languages).
 
-### Menus in version 0.1.5
-
-BlitzFlow is an early release. You can dictate in all 74 languages, but **in version 0.1.5 the menus are still in Vietnamese**. The pictures on this page show the English interface, which is being finished now. Until it is out, this list will get you around.
-
-<details>
-<summary><b>What the Vietnamese labels mean</b></summary>
-<br>
-
-| You see | It means |
-|---|---|
-| Bạn nói tiếng gì? | What language do you speak? (first screen) |
-| Tiếng Anh, có sẵn | English, included |
-| Ngôn ngữ khác | Other languages |
-| Tải / Thêm | Download / Add |
-| Giữ để nói | Hold to talk |
-| Nói · Ghi chú · Từ · Viết lại | Talk · Notes · Words · Rewrite (the four tabs) |
-| Từ điển / Đoạn tắt | Dictionary / Snippets |
-| Ghi cuộc họp | Record a meeting |
-| Cài đặt | Settings (the sliders icon at the top) |
-| Tự cập nhật | Automatic updates |
-
-</details>
+The menus are in English. Vietnamese is under Settings, App language.
 
 ## Talk the way you talk
 
@@ -168,7 +147,7 @@ On a computer, the button hides at one of the four edges of the screen and slide
 <td width="50%" valign="top">
 <img src="docs/anh/talk.webp" alt="A meeting transcript split into you and the other side, with times">
 <h4>Who said what, and when</h4>
-Press one button when the meeting starts. On a computer, BlitzFlow records you and the other side separately, then turns both into a transcript on your device.
+Press one button when the meeting starts. In an online meeting, BlitzFlow records your microphone and the sound of your computer separately, so it works with any meeting app. Then it turns both into a transcript.
 </td>
 <td width="50%" valign="top">
 <img src="docs/anh/meeting.webp" alt="A meeting summary with a decision and a list of tasks">
@@ -178,13 +157,23 @@ With AI turned on, you also get a summary, a list of who does what, and a box fo
 </tr>
 </table>
 
-BlitzFlow can tell you apart from the other side, but not the people on the other side from each other. If your system can't record the other side, it says so when you start. Android only allows the microphone, so keep the phone close to whoever is speaking.
+**Everyone in one room?** Choose **In person** and only the microphone records.
+
+In an online meeting, BlitzFlow can tell you apart from the other side, but not the people on the other side from each other. If your system can't record its own sound, BlitzFlow says so when you start. Android only allows the microphone, so keep the phone close to whoever is speaking.
 
 There is also a **Notes** tab for catching a quick thought.
 
 ## AI, only if you want it
 
-Recognition, clean-up, the dictionary, snippets and meeting transcripts all work without AI, and **AI is off by default**. If you want more polished text, add your own [OpenRouter](https://openrouter.ai) key and choose a model.
+Recognition, clean-up, the dictionary, snippets and meeting transcripts all work without AI, and **AI is off by default**. If you want more polished text, turn it on under Settings, AI, and choose where it comes from:
+
+| | What you need | How it is paid |
+|---|---|---|
+| **Claude plan** (computers) | [Claude Code](https://claude.com/claude-code), installed and signed in | Counts toward your plan's limits |
+| **Codex plan** (computers) | [Codex](https://openai.com/codex/), installed and signed in with ChatGPT | Counts toward your plan's limits |
+| **API** (computers and Android) | A key from [OpenRouter](https://openrouter.ai) or any other service with an OpenAI-compatible API, or a model running on your own network | Billed by that service |
+
+With a plan, BlitzFlow runs the program you already have and never sees your sign-in.
 
 <table>
 <tr>
@@ -201,13 +190,13 @@ On Windows, select text in any app and press <code>Alt 1</code> to polish it, <c
 </tr>
 </table>
 
-- **No waiting.** If the AI hasn't answered within 4 seconds, BlitzFlow types the version it cleaned up itself.
-- **No surprise bills.** The AI cost screen shows what you spent today, this month and on each model.
+- **No endless waiting.** If the AI hasn't answered in time, BlitzFlow types the version it cleaned up itself. An API gets 4 seconds, Claude 8 and Codex 10.
+- **No surprise bills.** With OpenRouter, the AI cost screen shows what you spent today, this month and on each model.
 - **Edit by voice.** Select some text, hold `Ctrl Win Alt` and say what to change.
 
 ### Larger speech models, if you prefer them
 
-Coming in the next version: under Settings, Speech recognition, you can let a model on OpenRouter turn your speech into text, billed to your own key. The list shows what an hour of speech costs. TinyASR then only steps in when OpenRouter can't be reached, and on Windows and Android you can delete it to free the space. Your recordings, meetings included, are sent to OpenRouter for as long as this is on.
+Under Settings, Speech recognition, you can let a model on OpenRouter turn your speech into text, billed to your own key. The list shows what an hour of speech costs. TinyASR then only steps in when OpenRouter can't be reached, and on Windows and Android you can delete it to free the space. Your recordings, meetings included, are sent to OpenRouter for as long as this is on.
 
 ## On your phone
 
@@ -240,10 +229,10 @@ On Windows, a single press of `Caps Lock` still switches capitals on and off. Wh
 | Your data | Normally | With AI on | With speech recognition through OpenRouter |
 |---|---|---|---|
 | Your voice and recordings | Stay on your device, deleted after 7 days (you can change this) | Still stay on your device | Sent to OpenRouter and the company that runs the model you chose |
-| The recognized text | Stays on your device until you delete it, or for as long as you choose | Sent to OpenRouter for rewriting | Comes back from OpenRouter |
-| Your OpenRouter key | Not needed | Encrypted with your Windows account. On other systems, an unencrypted file in the app's private folder | The same |
+| The recognized text | Stays on your device until you delete it, or for as long as you choose | Sent for rewriting to the AI you chose: Claude, Codex or your API service | Comes back from OpenRouter |
+| Your API keys | Not needed | Encrypted with your Windows account. On other systems, an unencrypted file in the app's private folder. Each key is only sent to its own service | The same |
 
-BlitzFlow goes online to download languages, to check for updates and, if you turn them on, to use AI or speech recognition through OpenRouter. There is no account, and it sends no information about you.
+BlitzFlow goes online to download languages, to check for updates and, if you turn them on, to use AI or speech recognition through OpenRouter. There is no BlitzFlow account, and it sends no information about you.
 
 ## Updates
 
@@ -255,7 +244,7 @@ Twice a day, BlitzFlow checks this repository's releases. A download is only ins
 
 ## Under the hood
 
-About 5,000 lines of Rust, plus an interface in plain HTML, CSS and JavaScript. BlitzFlow is built with [Tauri 2](https://tauri.app) and recognizes speech with Telegram's [TinyASR](https://github.com/dkaraush/tinyasr).
+About 6,500 lines of Rust, plus an interface in plain HTML, CSS and JavaScript. BlitzFlow is built with [Tauri 2](https://tauri.app) and recognizes speech with Telegram's [TinyASR](https://github.com/dkaraush/tinyasr).
 
 ```mermaid
 flowchart LR
@@ -265,7 +254,7 @@ flowchart LR
     tidy --> words["<b>Dictionary, snippets</b>"]
     words --> type["<b>Typed</b> at your cursor"]
   end
-  words -. "only if you turn it on" .-> ai["AI through OpenRouter<br/>4 seconds at most"]
+  words -. "only if you turn it on" .-> ai["AI you choose<br/>Claude, Codex or an API"]
   ai -.-> type
 ```
 

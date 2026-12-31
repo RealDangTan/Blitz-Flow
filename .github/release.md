@@ -1,7 +1,14 @@
-Early release. Talk instead of typing, recognized right on your device. English, Spanish, Italian and Portuguese are included; 70 more languages, Vietnamese among them, are one download each inside the app.
+Talk instead of typing, recognized right on your device. English, Spanish, Italian and Portuguese are included; 70 more languages, Vietnamese among them, are one download each inside the app.
 
 **New:**
-- BlitzFlow is now in English. Vietnamese is still there: it is used when your system is in Vietnamese, and you can switch at any time in Settings, App language. If you already use BlitzFlow in Vietnamese, it stays that way.
+- **AI from the plan you already have.** Use the Claude Code or Codex installed and signed in on your computer, or a key from OpenRouter or any other OpenAI-compatible service. Everything is in one place now: Settings, AI.
+- **Online meetings.** BlitzFlow records your microphone and the sound of your computer, whichever meeting app you use. For a meeting in one room, choose In person.
+- **Recordings play on the computer again.**
+- **Smoother movement.** The button at the edge of the screen changes shape instead of jumping, and the window opens at its right size.
+- **A tidier home page.** Recordings with no recognizable words are no longer kept, and lists on the phone no longer slide sideways.
+- **A new introduction** that lets you try the button on a small desktop. Open it any time in Settings, How to use BlitzFlow.
+- **Larger speech models, if you prefer them.** Choose one on OpenRouter in Settings, Speech recognition. On Windows and Android you can then delete TinyASR to free the space.
+- **BlitzFlow is now in English**, also after an update from an earlier version. To go back to Vietnamese, open Settings, App language.
 
 | Your device | File | The first time you open it |
 |---|---|---|
@@ -19,4 +26,4 @@ Early release. Talk instead of typing, recognized right on your device. English,
 - macOS: `Option + Space`. Linux: `F9`. Hold them or press twice, the same way.
 - Android: tap a text box and the BlitzFlow button appears beside the keyboard. Tap it to talk, tap again to write.
 
-AI rewriting is **off**. Turn it on under Rewrite, AI, with your own OpenRouter key.
+AI rewriting is **off** until you turn it on under Settings, AI.
