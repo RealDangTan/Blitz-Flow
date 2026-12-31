@@ -2,8 +2,13 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.connectOverCDP('http://127.0.0.1:9222'); let bad = 0;
+  const own = process.argv[2] === 'own';
   for (const p of b.contexts().flatMap(c => c.pages())) {
     const dock = p.url().includes('dock.html');
+    if (own) {
+      const t = dock || await p.locator('#legend').textContent(), ok = dock || t === 'Bấm để xong';
+      if (!dock) console.log(`${ok ? 'ok  ' : 'FAIL'} two presses work in the app's own window: ${t}`); if (!ok) bad++; continue;
+    }
     const s = await p.evaluate(() => { const e = document.getElementById('box'); return { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, bw: e?.offsetWidth, bh: e?.offsetHeight }; });
     const ok = dock ? s.bw <= s.w + 1 && s.bh <= s.h + 1 : Math.abs(s.w - 420) < 4 && Math.abs(s.h - 720) < 4;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${dock ? 'the button' : 'the window'} fits with larger text: ${JSON.stringify(s)}`); if (!ok) bad++;

@@ -7,7 +7,7 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
   const url = `http://localhost:${srv.address().port}/`, b = await chromium.launch({ channel: process.env.CHANNEL }), errors = [];
   let n = 0;
   const open = async (file = 'index.html', size = { width: +(process.env.W ?? 420), height: +(process.env.H ?? 720) }) => {
-    const p = await b.newPage({ viewport: size });
+    const p = await b.newPage({ viewport: size, screen: { width: 1920, height: 1080 } });
     p.setDefaultTimeout(6000);
     p.on('pageerror', e => errors.push(String(e)));
     p.on('console', m => m.type() === 'error' && !m.text().includes('404') && errors.push(m.text()));

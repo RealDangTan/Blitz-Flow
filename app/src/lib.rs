@@ -72,6 +72,9 @@ fn act(app: &tauri::AppHandle, a: blitz_core::hotkey::Action) {
     use blitz_core::hotkey::Action::*;
     let Some(c) = flow::get() else { return };
     let _ = app;
+    if std::env::var_os("BLITZFLOW_TEST_PORT").is_some() {
+        eprintln!("key: {a:?}, listening {}", c.listening());
+    }
     match a {
         Start(k) => c.start(k, false),
         Stop => c.stop(),

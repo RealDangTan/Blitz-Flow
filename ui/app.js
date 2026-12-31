@@ -655,7 +655,7 @@ window.addEventListener('blur', letGo);
 // the page is drawn for 420 x 720; when Windows enlarges it the window has to grow with it, and on a low screen it has to shrink
 let fits = 0;
 const fit = () => {
-  if (mobile() || Math.abs(innerWidth - 420) < 2 && Math.abs(innerHeight - 720) < 2 && outerHeight <= screen.availHeight + 12) { fits = 0; return; }
+  if (mobile() || Math.abs(innerWidth - 420) < 2 && Math.abs(innerHeight - 720) < 2 && innerHeight <= screen.availHeight) { fits = 0; return; }
   if (++fits < 5) quiet(call('window', { what: 'fit', dpr: devicePixelRatio }));
 };
 

@@ -137,11 +137,17 @@ Stop-Process -Id $app.Id -ErrorAction Ignore
 
 # 8b: with larger text chosen in Windows the windows grow with their pages
 $acc = 'HKCU:\Software\Microsoft\Accessibility'; New-Item -Force $acc | Out-Null; Set-ItemProperty $acc TextScaleFactor 115 -Type DWord
-Start-Sleep 2; $app = Start-Process $Exe -PassThru; Start-Sleep 6
+Start-Sleep 2; $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr2.txt"; Start-Sleep 8
+[W]::Front('TargetB'); Start-Sleep 1; Write-Host "     in front: $([W]::Title())"
 Tap; Start-Sleep -Milliseconds 120; Tap; Start-Sleep 3; Shot '8b-large-text'
 Write-Host "     windows: $([W]::Of($app.Id) -join '; ')"
 node "$PSScriptRoot/fits.cjs"; if ($LASTEXITCODE) { $bad++ }
-Tap; Start-Sleep 3; Stop-Process -Id $app.Id -ErrorAction Ignore; Remove-ItemProperty $acc TextScaleFactor; Start-Sleep 2
+Tap; Start-Sleep 4
+# the same inside its own window
+[W]::Front('BlitzFlow'); Start-Sleep 1; Write-Host "     in front: $([W]::Title()); $((Hist).Count) in the history"
+Tap; Start-Sleep -Milliseconds 120; Tap; Start-Sleep 3; Shot '8c-own-window'; node "$PSScriptRoot/fits.cjs" own; if ($LASTEXITCODE) { $bad++ }
+Tap; Start-Sleep 4; Get-Content "$Out/stderr2.txt" -ErrorAction Ignore | ForEach-Object { "     stderr: $_" }
+Stop-Process -Id $app.Id -ErrorAction Ignore; Remove-ItemProperty $acc TextScaleFactor; Start-Sleep 2
 
 # 9: a newer version on the (local) release page is fetched, checked and installed by itself, and the app comes back
 if ($Setup) {
