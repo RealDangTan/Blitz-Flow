@@ -69,6 +69,7 @@ pub fn core(data: &Path, models: &Path) -> Arc<Core> {
                 e.engine.forget().ok();
             }
             e.warm();
+            e.resume();
         });
         c
     })

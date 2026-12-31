@@ -219,7 +219,7 @@ fn day(ms: u64) -> NaiveDate {
 }
 
 /// Writes beside the file, then swaps: a crash or full disk never leaves half a file.
-fn save(p: &Path, b: &[u8]) -> std::io::Result<()> {
+pub fn save(p: &Path, b: &[u8]) -> std::io::Result<()> {
     let t = p.with_extension("tmp");
     let mut f = std::fs::File::create(&t)?;
     f.write_all(b)?;
@@ -245,9 +245,10 @@ impl Store {
         settings.speak();
         let mut data: Data = load(&dir.join("data.json"));
         for m in &mut data.meetings {
-            if m.busy {
+            // whatever still has its sound goes on by itself (`resume` in meet.rs)
+            if m.busy && !["src", "me.wav", "them.wav"].iter().any(|n| dir.join("audio").join(format!("m{}-{n}", m.id)).exists()) {
                 m.busy = false;
-                m.error = tr("BlitzFlow was closed before this recording was written down.", "App đã tắt trước khi viết xong bản ghi này.").into();
+                m.error = if m.file { tr("BlitzFlow was closed before it had read this file. Choose the file again.", "App đã tắt trước khi đọc xong file này. Chọn lại file.") } else { tr("BlitzFlow was closed before this recording was written down.", "App đã tắt trước khi viết xong bản ghi này.") }.into();
             }
             // also up to 0.1.5: what the screens now say by themselves, in either language
             if ["Cuộc họp sáng", "Cuộc họp trưa", "Cuộc họp chiều", "Cuộc họp tối"].contains(&m.title.as_str()) {
@@ -417,6 +418,17 @@ mod tests {
     }
     fn item(id: u64, app: &str, text: &str) -> Item {
         Item { id, app: app.into(), text: text.into(), secs: 6.0, audio: true, ..Default::default() }
+    }
+    #[test]
+    fn what_still_has_its_sound_stays_in_line() {
+        let t = tmp("line");
+        let mut s = Store::open(&t.0).unwrap();
+        s.data.meetings = (1..=3).map(|id| crate::meeting::Meeting { id, file: id != 3, busy: true, ..Default::default() }).collect();
+        s.save_data().unwrap();
+        std::fs::write(t.0.join("audio/m1-src"), "x").unwrap();
+        std::fs::write(t.0.join("audio/m3-me.wav"), "x").unwrap();
+        let s = Store::open(&t.0).unwrap();
+        assert_eq!(s.data.meetings.iter().map(|m| (m.busy, m.error.is_empty())).collect::<Vec<_>>(), [(true, true), (false, false), (true, true)]);
     }
     #[test]
     fn survives_a_restart_and_a_damaged_file() {

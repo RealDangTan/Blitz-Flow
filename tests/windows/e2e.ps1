@@ -154,8 +154,17 @@ Stop-Process -Id $app.Id -ErrorAction Ignore
 
 # 8b: with larger text chosen in Windows the windows grow with their pages
 $acc = 'HKCU:\Software\Microsoft\Accessibility'; New-Item -Force $acc | Out-Null; Set-ItemProperty $acc TextScaleFactor 115 -Type DWord
-Start-Sleep 2; $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr2.txt"; $seen = [W]::Sizes($app.Id, 8000)
+Start-Sleep 2
+# what was not written down when the app was closed goes on by itself: a file still in line, and one with some words already
+$d = Get-Content "$data/data.json" -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable; $was = @($d.meetings)
+$d.meetings = @(@{ id = 7001; title = 'cho'; from = 'cho.m4a'; room = $true; file = $true; busy = $true }, @{ id = 7002; title = 'do'; from = 'do.wav'; secs = 4.9; room = $true; file = $true; busy = $true }) + $was
+[IO.File]::WriteAllText("$data/data.json", (ConvertTo-Json $d -Depth 20 -Compress))
+Copy-Item "$PSScriptRoot/../audio/vi.m4a" "$data/audio/m7001-src"; Copy-Item "$PSScriptRoot/../audio/vi.wav" "$data/audio/m7002-me.wav"; [IO.File]::WriteAllText("$data/audio/m7002-me.json", '[0,[{"t":"truoc","s":0,"e":0.1}]]')
+$app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr2.txt"; $seen = [W]::Sizes($app.Id, 8000)
 Check 'the window has its size from the start, with larger text too' ($seen -match '^4\d\dx[78]\d\d$') $seen
+$left = { @((Get-Content "$data/data.json" -Raw -Encoding utf8 | ConvertFrom-Json).meetings | Where-Object { $_.id -in 7001, 7002 }) }
+$t = Until 60 { -not (& $left | Where-Object busy) }; $l = & $left; $l | ForEach-Object { "     $($_.id): $($_.lines.text) $($_.error)" }
+Check 'files go on after the app was closed' ($t -ge 0 -and $l.Count -eq 2 -and -not ($l | Where-Object { "$($_.lines.text)" -notlike '*thi*' }) -and "$(($l | Where-Object id -eq 7002).lines.text)" -like 'truoc *' -and -not (Test-Path "$data/audio/m700*")) "$t; $(ConvertTo-Json $l -Depth 5 -Compress)"
 [W]::Front('TargetB'); Start-Sleep 1; Write-Host "     in front: $([W]::Title())"
 Tap; Start-Sleep -Milliseconds 120; Tap; Start-Sleep 3; Shot '8b-large-text'
 Write-Host "     windows: $([W]::Of($app.Id) -join '; ')"

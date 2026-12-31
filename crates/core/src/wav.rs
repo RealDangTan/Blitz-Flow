@@ -107,7 +107,7 @@ pub fn read(p: &Path) -> io::Result<Vec<f32>> {
 pub struct Parts {
     f: BufReader<File>,
     /// Samples given out, and in the file.
-    at: u64,
+    pub at: u64,
     pub all: u64,
     rest: Vec<f32>,
 }
@@ -116,12 +116,14 @@ pub struct Parts {
 const PART: usize = 300 * RATE as usize;
 
 impl Parts {
-    pub fn open(p: &Path) -> io::Result<Self> {
+    /// Goes on after the first `at` samples, which an earlier `Parts` gave out.
+    pub fn open(p: &Path, at: u64) -> io::Result<Self> {
         let mut f = File::open(p)?;
         // the header of a recording that ended in a crash says too little
         let all = f.metadata()?.len().saturating_sub(44) / 2;
-        f.seek(SeekFrom::Start(44))?;
-        Ok(Self { f: BufReader::new(f), at: 0, all, rest: vec![] })
+        let at = at.min(all);
+        f.seek(SeekFrom::Start(44 + at * 2))?;
+        Ok(Self { f: BufReader::new(f), at, all, rest: vec![] })
     }
 }
 
@@ -243,7 +245,7 @@ mod tests {
         write(&p, &x).unwrap();
         let mut n = 0;
         let mut starts = vec![];
-        for r in Parts::open(&p).unwrap() {
+        for r in Parts::open(&p, 0).unwrap() {
             let (at, y) = r.unwrap();
             assert!((at - n as f32 / RATE as f32).abs() < 0.001 && y.len() <= PART / 5 * 6);
             assert!(n == 0 || n % 160_000 < 8_000 && x[n] == 0.0, "cut at {at}");
@@ -252,10 +254,16 @@ mod tests {
             starts.push(at);
         }
         assert_eq!((n, starts.len()), (x.len(), 3));
+        // stopped after the first part, the rest comes out just the same
+        let mut p1 = Parts::open(&p, 0).unwrap();
+        p1.next();
+        let again: Vec<f32> = Parts::open(&p, p1.at).unwrap().map(|r| r.unwrap().0).collect();
+        assert_eq!(again, starts[1..]);
+        assert_eq!(Parts::open(&p, u64::MAX).unwrap().count(), 0);
         write(&p, &x[..350 * RATE as usize]).unwrap();
-        assert_eq!(Parts::open(&p).unwrap().count(), 1);
+        assert_eq!(Parts::open(&p, 0).unwrap().count(), 1);
         write(&p, &[]).unwrap();
-        assert_eq!(Parts::open(&p).unwrap().count(), 0);
+        assert_eq!(Parts::open(&p, 0).unwrap().count(), 0);
         std::fs::remove_file(p).ok();
     }
     #[test]

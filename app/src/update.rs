@@ -159,7 +159,7 @@ pub fn begin(c: &Arc<Core>, open: impl Fn() -> bool + Send + 'static) {
                 one(|| fetch(&c));
             }
             let away = os::idle() > if fast { 1 } else { 180 };
-            if lock(&UP).phase == "ready" && away && !open() && free(&c) {
+            if lock(&UP).phase == "ready" && away && !open() && free(&c) && lock(&c.writing).is_empty() {
                 one(|| {
                     {
                         let mut s = c.store();

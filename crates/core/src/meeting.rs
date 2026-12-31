@@ -39,6 +39,10 @@ pub struct Meeting {
     pub room: bool,
     /// Brought in as a file, whose name is the title.
     pub file: bool,
+    /// The name that file had.
+    pub from: String,
+    /// Times the app was closed since this last got further.
+    pub tries: u8,
     pub lines: Vec<Line>,
     /// Seconds each side spoke in each of 36 equal slices.
     pub me: Vec<f32>,

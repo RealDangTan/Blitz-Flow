@@ -146,6 +146,7 @@ Already have a recording? Press the small file key next to **Hold to talk**, cho
 
 - **Files it reads:** MP3, M4A, AAC, WAV, FLAC, OGG, Opus, AIFF, CAF and the sound of MP4, MOV, MKV and WebM videos. That covers voice memos, most chat apps and most phone recorders. AMR, WMA and surround sound are not supported.
 - **Long recordings are fine.** You see how far it is, and can use BlitzFlow for other things meanwhile. Several files are done one after another.
+- **Closing the app loses nothing.** BlitzFlow keeps its own copy until the text is there. Open the app again and it goes on where it stopped, at most a few minutes of the recording earlier.
 - **Copy** gives you the plain text. The page also shows the time of each paragraph and, with AI turned on, a summary and a box for questions.
 
 The text is kept under Notes, Meetings. Your file is not changed, and BlitzFlow deletes its own working copy once the text is there.

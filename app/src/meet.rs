@@ -56,10 +56,15 @@ fn track(from: mic::From, p: PathBuf, start: Instant) -> Result<Track, String> {
     Ok(Track { mic: listen(from.clone(), out.clone(), start)?, from, out })
 }
 
-fn files(c: &Core, id: u64) -> [PathBuf; 2] {
-    let s = c.store();
-    [s.dir().join("audio").join(format!("m{id}-me.wav")), s.dir().join("audio").join(format!("m{id}-them.wav"))]
+fn file(c: &Core, id: u64, what: &str) -> PathBuf {
+    c.store().dir().join("audio").join(format!("m{id}-{what}"))
 }
+fn files(c: &Core, id: u64) -> [PathBuf; 2] {
+    [file(c, id, "me.wav"), file(c, id, "them.wav")]
+}
+
+/// How often the app may close on one recording without getting further. A file that brings the app down must not do so for ever.
+const TRIES: u8 = 5;
 
 impl Core {
     pub fn meet_start(self: &Arc<Self>) -> Result<(), String> {
@@ -128,16 +133,15 @@ impl Core {
     }
 
     /// Takes in sound files, each with its name. They are written down one after another; the screens hear at once.
+    /// A copy is kept until the words are there: the app may be closed and the user's file moved before its turn comes.
     pub fn bring(self: &Arc<Self>, files: Vec<(File, String)>) -> Result<(), String> {
-        /// Two at a time would only slow each other down.
-        static LINE: Mutex<()> = Mutex::new(());
         let mut todo = vec![];
         {
             let mut s = self.store();
             for (f, name) in files {
                 let id = store::now().max(s.data.meetings.iter().map(|m| m.id + 1).max().unwrap_or(0));
                 let title = Path::new(&name).file_stem().map_or(name.clone(), |n| n.to_string_lossy().trim().chars().take(60).collect());
-                s.data.meetings.insert(0, Meeting { id, title, room: true, file: true, busy: true, ..Default::default() });
+                s.data.meetings.insert(0, Meeting { id, title, room: true, file: true, from: name.clone(), busy: true, ..Default::default() });
                 todo.push((id, f, name));
             }
             s.save_data().map_err(|e| e.to_string())?;
@@ -147,33 +151,63 @@ impl Core {
         }
         self.say("brought", json!(todo.iter().map(|t| t.0).collect::<Vec<_>>()));
         let c = self.clone();
-        std::thread::spawn(move || for (id, f, name) in todo {
-            let _turn = lock(&LINE);
-            if let Err(e) = c.take_in(id, f, &name) {
-                let gone = !c.wanted(id);
-                c.meet_delete(id).ok();
-                c.say("meeting", json!(id));
-                if !gone {
-                    c.say("oops", json!(format!("{name}: {e}")));
+        std::thread::spawn(move || {
+            let mut ids = vec![];
+            for (id, mut f, name) in todo {
+                let to = file(&c, id, "src");
+                let part = to.with_extension("part");
+                match File::create(&part).and_then(|mut o| std::io::copy(&mut f, &mut o)).and_then(|_| std::fs::rename(&part, &to)) {
+                    Ok(()) => ids.push(id),
+                    Err(e) => c.refuse(id, &name, &tr!("Could not write the file ({e}).", "Không ghi được file ({e}).")),
                 }
-                continue;
             }
-            c.meet_write(id);
+            ids.into_iter().for_each(|id| c.meet_write(id));
         });
         Ok(())
     }
-    /// Turns a file into a recording of our own. The user's file stays as it is.
-    fn take_in(&self, id: u64, f: File, name: &str) -> Result<(), String> {
-        if !self.wanted(id) {
-            return Err(String::new());
+    /// A file that cannot become text leaves nothing behind but the reason.
+    fn refuse(&self, id: u64, name: &str, why: &str) {
+        let gone = !self.wanted(id);
+        self.meet_delete(id).ok();
+        self.say("meeting", json!(id));
+        if !gone {
+            self.say("oops", json!(format!("{name}: {why}")));
         }
-        self.wrote(id, 0);
-        let [to, _] = files(self, id);
-        let part = to.with_extension("part");
-        let secs = sound::convert(f, name, &part, || self.wanted(id))?;
-        std::fs::rename(part, to).map_err(|e| e.to_string())?;
-        self.meet_edit(id, |m| m.secs = secs);
+    }
+    /// Turns the copy of a file into a recording of our own, if that has not happened yet.
+    fn take_in(&self, id: u64, name: &str) -> Result<(), String> {
+        let (src, [to, _]) = (file(self, id, "src"), files(self, id));
+        if src.exists() && !to.exists() {
+            let part = to.with_extension("part");
+            let secs = sound::convert(File::open(&src).map_err(|e| e.to_string())?, name, &part, || self.wanted(id))?;
+            self.meet_edit(id, |m| m.secs = secs);
+            std::fs::rename(part, to).map_err(|e| e.to_string())?;
+        }
+        std::fs::remove_file(src).ok();
         Ok(())
+    }
+    /// Goes on with what was not finished when the app was last closed, oldest first.
+    pub fn resume(&self) {
+        let ids: Vec<u64> = {
+            let mut s = self.store();
+            for m in s.data.meetings.iter_mut().filter(|m| m.busy) {
+                m.tries += 1;
+                if m.tries > TRIES {
+                    (m.busy, m.tries) = (false, 0);
+                    m.error = tr("BlitzFlow was closed several times while writing this down. The recording is still here.", "App đã tắt nhiều lần khi đang viết bản ghi này. Bản ghi vẫn còn.").into();
+                }
+            }
+            s.save_data().ok();
+            s.data.meetings.iter().rev().filter(|m| m.busy).map(|m| m.id).collect()
+        };
+        ids.into_iter().for_each(|id| self.meet_write(id));
+    }
+    /// Removes the sound of a recording and all that was made from it on the way.
+    fn clear(&self, id: u64) {
+        let (dir, name) = (self.store().dir().join("audio"), format!("m{id}-"));
+        for f in std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|f| f.file_name().to_string_lossy().starts_with(&name)) {
+            std::fs::remove_file(f.path()).ok();
+        }
     }
     /// Nobody deleted it meanwhile.
     fn wanted(&self, id: u64) -> bool {
@@ -184,28 +218,47 @@ impl Core {
         self.say("wrote", json!([id, pct]));
     }
 
-    /// The words of one recording. `far` hears which part of it is done.
+    /// The words of one recording. `far` hears which part of it is done. Every few minutes of sound the words so far are
+    /// saved beside it, and the next attempt goes on from there.
     fn words(&self, id: u64, p: &Path, far: impl Fn(f32)) -> Result<Vec<Word>, String> {
-        let parts = wav::Parts::open(p).map_err(|e| e.to_string())?;
-        let (all, mut words) = (parts.all.max(1) as f32 / wav::RATE as f32, vec![]);
-        for part in parts {
+        let so_far = p.with_extension("json");
+        let (from, mut words): (u64, Vec<Word>) = std::fs::read(&so_far).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut parts = wav::Parts::open(p, from).map_err(|e| e.to_string())?;
+        let all = parts.all.max(1) as f32;
+        far(parts.at as f32 / all);
+        while let Some(part) = parts.next() {
             let (at, x) = part.map_err(|e| e.to_string())?;
             if !self.wanted(id) {
                 break;
             }
             words.extend(self.hear(&x)?.0.words.into_iter().map(|w| Word { s: w.s + at, e: w.e + at, ..w }));
-            far((at + x.len() as f32 / wav::RATE as f32) / all);
+            if let Ok(b) = serde_json::to_vec(&(parts.at, &words)) {
+                store::save(&so_far, &b).ok();
+            }
+            self.store().data.meetings.iter_mut().filter(|m| m.id == id).for_each(|m| m.tries = 0);
+            far(parts.at as f32 / all);
         }
         Ok(words)
     }
 
     /// Turns the recordings into a conversation. Also used to try again.
     pub fn meet_write(&self, id: u64) {
-        let Some((secs, file)) = self.store().data.meetings.iter().find(|m| m.id == id).map(|m| (m.secs, m.file)) else { return };
+        /// Two files at a time would only slow each other down.
+        static LINE: Mutex<()> = Mutex::new(());
+        let look = || self.store().data.meetings.iter().find(|m| m.id == id).map(|m| (m.secs, m.file, m.from.clone()));
+        let Some((_, file, name)) = look() else { return self.clear(id) };
+        let _turn = file.then(|| lock(&LINE));
+        if !self.wanted(id) {
+            return self.clear(id);
+        }
+        self.wrote(id, 0);
+        if file && let Err(e) = self.take_in(id, &name) {
+            return self.refuse(id, &name, &e);
+        }
+        let Some((secs, ..)) = look() else { return self.clear(id) };
         let there = files(self, id).map(|p| p.exists().then_some(p));
         let n = there.iter().flatten().count();
         let mut err = (file && n == 0).then(|| tr("The recording is no longer here. Choose the file again.", "Bản ghi không còn. Chọn lại file.").to_string());
-        self.wrote(id, 0);
         let mut done = 0;
         let [me, them] = there.map(|p| {
             let Some(p) = p else { return vec![] };
@@ -215,16 +268,17 @@ impl Core {
         });
         lock(&self.writing).remove(&id);
         if !self.wanted(id) {
-            return;
+            return self.clear(id);
         }
         self.meet_edit(id, |m| {
+            m.tries = 0;
             m.fill(&me, &them, secs);
             m.busy = false;
             m.error = err.clone().unwrap_or_default();
         });
         if err.is_none() {
             // the words are kept, the hours of sound are not
-            files(self, id).iter().for_each(|p| { std::fs::remove_file(p).ok(); });
+            self.clear(id);
         }
         if self.ai().is_ok() && let Err(e) = self.meet_sum(id) {
             self.meet_edit(id, |m| m.error = e);
@@ -255,10 +309,7 @@ impl Core {
     }
     pub fn meet_delete(&self, id: u64) -> Result<(), String> {
         lock(&self.writing).remove(&id);
-        for p in files(self, id) {
-            std::fs::remove_file(p.with_extension("part")).ok();
-            std::fs::remove_file(p).ok();
-        }
+        self.clear(id);
         let mut s = self.store();
         s.data.meetings.retain(|m| m.id != id);
         s.save_data().map_err(|e| e.to_string())
