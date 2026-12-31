@@ -130,13 +130,14 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     const p = await open(), file = p.getByRole('button', { name: L('Turn an audio file into text', 'Lấy chữ từ file ghi âm') }), stop = p.getByRole('button', { name: L('Stop and delete', 'Dừng và xóa') });
     const [a, b] = [await p.locator('#talk').boundingBox(), await p.locator('.bring').boundingBox()]; assert(b.x >= a.x + a.width && b.y === a.y && b.height === a.height, 'the small key stands beside the big one');
     await file.click(); await p.getByText(L('Waiting its turn', 'Đang chờ tới lượt')).waitFor(); await p.shot('file-waits');
-    await p.getByText('42%').waitFor(); await p.shot('file-runs'); await stop.waitFor();
+    const step = () => p.evaluate(() => window.__step());
+    await step(); await p.getByText('42%').waitFor(); await p.shot('file-runs'); await stop.waitFor(); await step();
     // straight to the words, without sides, and copied without the times
     await p.getByText(L('how the ear works', 'cách tai hoạt động')).waitFor(); await p.shot('file-done'); assert.equal(await p.getByText(L('You', 'Bạn'), { exact: true }).count(), 0); await p.getByRole('button', { name: L('Delete recording', 'Xóa bản ghi') }).waitFor();
     await p.getByRole('button', { name: L('Copy', 'Sao chép') }).click(); assert.equal((await p.calls('copy'))[0].text, L('Good morning, everyone. Today we talk about how the ear works.\nLet’s start with the outer ear.', 'Chào cả lớp. Hôm nay ta nói về cách tai hoạt động.\nBắt đầu từ tai ngoài.'));
     await p.getByRole('button', { name: L(/^Back/, /Quay lại/) }).click(); await p.getByText(L('Lecture 4', 'Bài giảng 4')).waitFor(); await p.shot('file-listed');
     // another one, no longer wanted half way
-    await p.getByRole('button', { name: L('Talk', 'Nói'), exact: true }).click(); await file.click(); await p.getByText('42%').waitFor(); await stop.click(); await p.getByRole('button', { name: L('Delete?', 'Xóa hẳn?') }).click(); await p.getByText(L('Record a meeting', 'Ghi cuộc họp')).waitFor(); assert.equal((await p.calls('meet')).at(-1).what, 'delete'); assert.equal(await p.getByText(L('Lecture 4', 'Bài giảng 4')).count(), 1);
+    await p.getByRole('button', { name: L('Talk', 'Nói'), exact: true }).click(); await file.click(); await stop.waitFor(); await step(); await p.getByText('42%').waitFor(); await stop.click(); await p.getByRole('button', { name: L('Delete?', 'Xóa hẳn?') }).click(); await p.getByText(L('Record a meeting', 'Ghi cuộc họp')).waitFor(); assert.equal((await p.calls('meet')).at(-1).what, 'delete'); assert.equal(await p.getByText(L('Lecture 4', 'Bài giảng 4')).count(), 1);
     // something held over the window
     await p.evaluate(() => window.__emit('tauri://drag-enter', { paths: ['a.mp3'] })); await p.getByText(L('Drop to turn it into text', 'Thả vào để lấy chữ')).waitFor(); await p.shot('file-over'); await p.evaluate(() => window.__emit('tauri://drag-leave', null)); assert.equal(await p.locator('.drop').count(), 0); await p.close();
   });

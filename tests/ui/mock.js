@@ -10,7 +10,7 @@
   const data = { dict: tr([{ from: 'get hub', to: 'GitHub' }, { from: 'cooper netties', to: 'Kubernetes' }, { from: '', to: 'Alexandria Featherstonehaugh' }], [{ from: 'đíp loi', to: 'deploy' }, { from: 'ghít hắp', to: 'GitHub' }, { from: '', to: 'Nguyễn Hoàng Phương Uyên' }]), snips: [tr({ from: 'my address', to: '12 Example Street, Sample Town, AB1 2CD' }, { from: 'địa chỉ nhà', to: 'Số 12 ngõ 34 phố Ví Dụ, phường Mẫu, Hà Nội' })], notes: [{ id: now - 40 * min, text: tr('Ask again about the price of the team shirts, and settle it before Friday.', 'Hỏi lại báo giá in áo cho cả đội, chốt trước thứ sáu.') }] };
   const wave = k => Array.from({ length: 36 }, (_, i) => Math.max(0, Math.sin(i * .52 + k)) * 40);
   const meetings = [{ id: new Date(now).setHours(9, 30, 0, 0) - 864e5, title: '', secs: 2700, lines: [{ me: false, at: 12, text: tr('Sync worries me most. Done properly, it won’t be ready by January.', 'Mình lo nhất là phần đồng bộ, làm kỹ thì không kịp tháng Một.') }, { me: true, at: 31, text: tr('Then let’s leave sync out of the first version and keep everything on the device.', 'Vậy bỏ đồng bộ khỏi bản đầu, chỉ lưu trong máy thôi.') }], me: wave(.4), them: wave(3.5), summary: tr('The test version comes out on January 15, without sync, to make the date.', 'Ra bản thử ngày 15/1, bỏ đồng bộ để kịp hạn.'), todos: [{ text: tr('Send the design to everyone', 'Gửi bản thiết kế cho cả nhóm'), who: 'me', done: true }, { text: tr('List the people who will test it', 'Lập danh sách người dùng thử'), who: 'them', done: false }], busy: false, error: '' }];
-  let rec = null, writing = {}, busy = {}, keys = params.has('cloud') ? [ROUTER] : [], plays = 0;
+  let rec = null, writing = {}, steps = [], busy = {}, keys = params.has('cloud') ? [ROUTER] : [], plays = 0;
   meetings.push({ ...meetings[0], id: meetings[0].id - 864e5 + 5 * 36e5, title: '', room: true, secs: 610, them: wave(0).map(() => 0), summary: '', todos: [] });
   const model = (id, name, per_1000, score, value, slow = false) => ({ id, name, input: 1, output: 2, per_1000, score, slow, think_off: slow, value });
   const models = [model('a/flash', 'Flash Lite', .06, 32, 90), model('b/nano', 'Nano', .02, 14, 60), model('c/big', 'Model With A Very Long Name To Test Cutting Thinking', 1.4, 58, 40, true)];
@@ -57,12 +57,12 @@
     bring: () => {
       const id = Date.now(), m = { id, title: tr('Lecture 4, sound and hearing', 'Bài giảng 4, âm thanh và thính giác'), secs: 0, room: true, file: true, lines: [], me: wave(0).map(() => 0), them: wave(0).map(() => 0), summary: '', todos: [], busy: true, error: '' };
       meetings.unshift(m); emit('brought', [id]);
-      const later = (ms, f) => setTimeout(() => meetings.includes(m) && f(), ms), pct = n => { writing[id] = n; emit('wrote', [id, n]); };
-      later(250, () => { m.secs = 1840; pct(0); emit('meeting', id); }); later(500, () => pct(42));
-      later(1200, () => { delete writing[id]; Object.assign(m, { busy: false, me: wave(1), lines: [{ me: true, at: 0, text: tr('Good morning, everyone. Today we talk about how the ear works.', 'Chào cả lớp. Hôm nay ta nói về cách tai hoạt động.') }, { me: true, at: 22, text: tr('Let’s start with the outer ear.', 'Bắt đầu từ tai ngoài.') }] }); emit('meeting', id); });
+      const pct = n => { writing[id] = n; emit('wrote', [id, n]); };
+      // the test says when it goes on, so that a slow computer sees every step
+      steps = [() => { m.secs = 1840; pct(0); emit('meeting', id); pct(42); }, () => { delete writing[id]; Object.assign(m, { busy: false, me: wave(1), lines: [{ me: true, at: 0, text: tr('Good morning, everyone. Today we talk about how the ear works.', 'Chào cả lớp. Hôm nay ta nói về cách tai hoạt động.') }, { me: true, at: 22, text: tr('Let’s start with the outer ear.', 'Bắt đầu từ tai ngoài.') }] }); emit('meeting', id); }];
     },
     meetings: () => ({ rec, writing, list: structuredClone(meetings) }), meet: ({ what, id }) => { if (what === 'delete') meetings.splice(meetings.findIndex(m => m.id === id), 1); if (what === 'start') rec = { secs: 0, alone: null, room: !settings.meet_online, id: 1 }; if (what === 'stop') rec = null; return what === 'ask' ? tr('January 15.', 'Ngày 15/1.') : ''; }, window() {}, dock() {},
   };
-  window.__log = log; window.__emit = emit;
+  window.__log = log; window.__emit = emit; window.__step = () => steps.shift()();
   window.__TAURI__ = { core: { invoke: async (n, a) => { log.push([n, structuredClone(a)]); return f[n](a); } }, event: { listen: async (n, g) => { (L[n] ??= []).push(g); return () => {}; } } };
 })();
