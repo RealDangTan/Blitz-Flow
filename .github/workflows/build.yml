@@ -119,6 +119,10 @@ jobs:
           V=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1); IFS=. read -r a b c <<< "$V"
           got=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging out/BlitzFlow-android-arm64.apk | head -1); echo "$got"
           echo "$got" | grep -q "versionCode='$((a * 1000000 + b * 1000 + c))' versionName='$V'"
+      - name: Nothing is fetched from Google Play services at the start
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump xmltree --file AndroidManifest.xml out/BlitzFlow-android-arm64.apk > manifest.txt
+          grep -q androidx.startup.InitializationProvider manifest.txt && ! grep EmojiCompatInitializer manifest.txt
       - name: A release must carry the project's own signature
         if: inputs.release != ''
         run: |
