@@ -48,7 +48,7 @@
         </service>
 
         <!-- a library would fetch an emoji font from Google Play services at every start. We do not need it, and Android ends whoever is
-             using Play services at the moment it restarts. -->
+             using that at the moment Play services restarts. Old web views (before 117) do the same by themselves; see tests/android/why.sh. -->
         <provider
           android:name="androidx.startup.InitializationProvider"
           android:authorities="${applicationId}.androidx-startup"

@@ -138,7 +138,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, cores: 4, ram-size: 4096M, disable-animations: true, emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swangle_indirect, script: "${{ inputs.starts != '' && (inputs.starts == 'trace' && 'bash tests/android/trace.sh test.apk' || format('bash tests/android/starts.sh test.apk {0}', inputs.starts)) || 'bash tests/android/e2e.sh test.apk android-test out/BlitzFlow-android-arm64.apk' }}" }
+        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, cores: 4, ram-size: 4096M, disable-animations: true, emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swangle_indirect, script: "${{ inputs.starts != '' && format('bash tests/android/starts.sh test.apk {0}', inputs.starts) || 'bash tests/android/e2e.sh test.apk android-test out/BlitzFlow-android-arm64.apk' }}" }
       - name: The app failed
         if: steps.emu.outcome == 'failure' && hashFiles('android-test/lost') == ''
         run: exit 1

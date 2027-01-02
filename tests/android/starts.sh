@@ -4,7 +4,7 @@
 set -u
 APK=$1; N=$2; P=vn.blitz.flow; bad=0; . "$(dirname "$0")/why.sh"
 adb() { timeout 120 adb "$@"; }
-adb root >/dev/null; sleep 3; adb wait-for-device; adb logcat -G 4M
+adb root >/dev/null; sleep 3; adb wait-for-device; adb logcat -G 4M; no_fonts
 for i in $(seq "$N"); do
   # every second time the file is put in again as well, as in e2e.sh; otherwise only its data goes
   if [ $((i % 2)) = 1 ]; then how=installed; adb uninstall $P >/dev/null 2>&1; adb install -r "$APK" >/dev/null || { echo "FAIL $i could not install"; bad=1; continue; }

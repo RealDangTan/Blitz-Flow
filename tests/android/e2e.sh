@@ -30,7 +30,7 @@ said() { for _ in $(seq 40); do [ "$(count)" -ge "$1" ] && break; sleep 1; done;
 # opens a search box and waits for Android's own keyboard; only then is a missing button our fault
 search() { for _ in 1 2 3 4 5 6; do adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null 2>&1; sleep 6; open && return; adb shell input keyevent HOME; sleep 2; done; }
 
-adb root >/dev/null; sleep 3; adb wait-for-device
+adb root >/dev/null; sleep 3; adb wait-for-device; no_fonts
 # the file for real phones: this Android also accepts their kind of processor
 echo "     $(adb shell getprop ro.product.cpu.abilist)"; R=$(timeout 180 adb install "$PHONE" 2>&1); echo "$R" | grep -q Success; check "the phone's file installs" $? "$R"
 timeout 60 adb uninstall $P >/dev/null
