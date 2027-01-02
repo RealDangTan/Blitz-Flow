@@ -1,9 +1,10 @@
 Talk instead of typing, recognized right on your device. English, Spanish, Italian and Portuguese are included; 70 more languages, Vietnamese among them, are one download each inside the app.
 
 **New:**
-- **Audio files become text.** Press the small file key next to Hold to talk and choose one or more recordings, or drop them on the window. BlitzFlow reads MP3, M4A, WAV, FLAC, OGG, Opus and the sound of most videos, right on your device. With AI turned on, you can also get a summary and ask questions about them.
-- **Long recordings are safe.** Close the app half way, and it goes on from there the next time you open it.
-- **Long meetings need far less memory** while they are written down, and you see how far it is.
+- **Share recordings to BlitzFlow on Android.** Choose BlitzFlow in the share list of a sound or video file, for example in your voice recorder. It opens with that file and turns it into text.
+- **See who said what.** With AI turned on, BlitzFlow tells the speakers of a recording apart and names them. This works for older recordings too. The AI goes by the words, not the voices, so it can be wrong: tap a name to change it or to give the line to somebody else.
+- **To-dos you can do something with.** Copy, edit or delete each one. On Android, add it to your calendar or send it to another app.
+- **Answers come in the language of your question.** Ask in Vietnamese, and the answer is in Vietnamese.
 
 | Your device | File | The first time you open it |
 |---|---|---|
