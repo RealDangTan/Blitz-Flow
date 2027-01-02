@@ -2,12 +2,15 @@ name: build
 on:
   push: { branches: [main], paths-ignore: ['**.md'] }
   workflow_dispatch:
-    inputs: { release: { description: 'Publish a release with this tag', default: '' } }
+    inputs:
+      release: { description: 'Publish a release with this tag', default: '' }
+      starts: { description: 'Only open the Android app this many times', default: '' }
 permissions: { contents: read }
 env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0 }
 
 jobs:
   core:
+    if: inputs.starts == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +25,7 @@ jobs:
           [ "$(grep -ci "$(cat tests/audio/vi.txt)" out.txt)" = 4 ]
 
   ui:
+    if: inputs.starts == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +36,7 @@ jobs:
         with: { name: screens, path: shots }
 
   desktop:
+    if: inputs.starts == ''
     strategy:
       fail-fast: false
       matrix:
@@ -129,7 +134,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, cores: 4, ram-size: 4096M, disable-animations: true, emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swangle_indirect, script: bash tests/android/e2e.sh test.apk android-test out/BlitzFlow-android-arm64.apk }
+        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, cores: 4, ram-size: 4096M, disable-animations: true, emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swangle_indirect, script: "${{ inputs.starts != '' && format('bash tests/android/starts.sh test.apk {0}', inputs.starts) || 'bash tests/android/e2e.sh test.apk android-test out/BlitzFlow-android-arm64.apk' }}" }
       - name: The app failed
         if: steps.emu.outcome == 'failure' && hashFiles('android-test/lost') == ''
         run: exit 1

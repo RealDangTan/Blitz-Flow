@@ -1,7 +1,7 @@
 #!/bin/bash
 # Uses the real app on an emulator: open a search box, tap the button beside the keyboard, "speak", read what the box holds.
 set -u
-APK=$1; OUT=$2; PHONE=$3; mkdir -p "$OUT"; rm -f "$OUT/lost"; bad=0; P=vn.blitz.flow
+APK=$1; OUT=$2; PHONE=$3; mkdir -p "$OUT"; rm -f "$OUT/lost"; bad=0; P=vn.blitz.flow; . "$(dirname "$0")/why.sh"
 # an emulator that stops answering must fail the test, not hang it
 adb() { timeout 60 adb "$@"; }
 # the emulator program itself sometimes exits; that says nothing about the app, so it is told apart from a failure
@@ -40,7 +40,7 @@ adb shell pm grant $P android.permission.RECORD_AUDIO
 adb shell "mkdir -p /data/data/$P/files; echo '{\"welcomed\":true,\"auto_update\":true}' > /data/data/$P/files/settings.json; chown -R \$(stat -c %u:%g /data/data/$P) /data/data/$P/files; restorecon -R /data/data/$P"
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 12; shot 1-app
 for _ in $(seq 60); do adb shell ls /data/data/$P/files/models/vi.tzf >/dev/null 2>&1 && break; sleep 2; done; adb shell ls /data/data/$P/files/models/vi.tzf >/dev/null 2>&1; check "Vietnamese is fetched" $? "$(adb shell "ls -la /data/data/$P/files/models; cat /data/data/$P/files/settings.json")"
-adb shell pidof $P >/dev/null; check "the app runs" $? "$(adb logcat -d -t 80 '*:E')"
+adb shell pidof $P >/dev/null; check "the app runs" $? "$(why)"
 adb push tests/audio/vi.wav /data/data/$P/files/test.wav >/dev/null; adb shell "chown \$(stat -c %u:%g /data/data/$P/files) /data/data/$P/files/test.wav; restorecon /data/data/$P/files/test.wav"
 # a sound file: the small key in the app opens Android's own list, where the file is chosen like a person would
 adb push tests/audio/vi.m4a /sdcard/Download/blitztest.m4a >/dev/null; adb shell content call --method scan_volume --uri content://media --arg external_primary >/dev/null 2>&1; sleep 2
