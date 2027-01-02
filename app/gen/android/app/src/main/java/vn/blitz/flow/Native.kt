@@ -71,6 +71,7 @@ object Native {
 
   @JvmStatic fun permsJson() = """{"mic":${micAllowed()},"access":${FlowService.self != null}}"""
   @JvmStatic fun setup(what: String) { activity?.setup(what) }
+  @JvmStatic fun hand(what: String, text: String) { activity?.hand(what, text) }
   /** The name of the app with the cursor; empty for BlitzFlow itself. */
   @JvmStatic fun front(): String = if (activity != null) "" else FlowService.self?.frontName() ?: "?"
   /** 0 done, 1 another app is in front, 2 nowhere to put it. */

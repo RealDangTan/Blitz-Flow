@@ -2,7 +2,7 @@
 use crate::{mic, os};
 use blitz_core::{asr::{self, Engine, Transcript}, cli::{self, Cli}, cloud, hotkey::Kind, llm::{self, Client, Source, Task, Tone}, store::{self, Item, Settings, Store}, text, tr};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, mpsc};
@@ -45,6 +45,8 @@ pub struct Core {
     pub meeting: Mutex<Option<crate::meet::Running>>,
     /// The recordings being turned into text right now, and how far each one is in percent.
     pub writing: Mutex<BTreeMap<u64, u8>>,
+    /// The recordings whose speakers the AI is telling apart right now.
+    pub sorting: Mutex<BTreeSet<u64>>,
     pub emit: OnceLock<Box<dyn Fn(&str, Value) + Send + Sync>>,
 }
 
@@ -57,7 +59,7 @@ pub fn core(data: &Path, models: &Path) -> Arc<Core> {
         let sealed = os::unseal(&std::fs::read(store.dir().join("key")).unwrap_or_default());
         // up to 0.1.5 the file held one key, OpenRouter's
         let keys = serde_json::from_str(&sealed).unwrap_or_else(|_| BTreeMap::from([(llm::OPENROUTER.to_string(), sealed)]));
-        let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models, data.join("models")), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), keys: Mutex::new(keys), meeting: Mutex::default(), writing: Mutex::default(), emit: OnceLock::new() });
+        let c = Arc::new(Core { store: Mutex::new(store), engine: Engine::new(models, data.join("models")), now: Mutex::default(), ids: AtomicU64::new(1), watched: AtomicBool::new(false), keys: Mutex::new(keys), meeting: Mutex::default(), writing: Mutex::default(), sorting: Mutex::default(), emit: OnceLock::new() });
         c.store().purge(store::now()).ok();
         // counted now: a file may be chosen while the model still loads, and that one is not left over
         let left = c.left();

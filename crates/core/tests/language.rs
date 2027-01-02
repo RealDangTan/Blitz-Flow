@@ -1,5 +1,5 @@
 //! The language is one switch for the whole program, so it is tested in a program of its own, in one go.
-use blitz_core::{i18n, llm::{OPENROUTER, Task, explain, prompt}, meeting::Who, store::{Settings, Store}};
+use blitz_core::{i18n, llm::{OPENROUTER, Task, Voices, explain, prompt}, meeting::Who, store::{Settings, Store}};
 
 #[test]
 fn both_languages_and_what_older_versions_left() {
@@ -20,8 +20,10 @@ fn both_languages_and_what_older_versions_left() {
 
     // switching takes along the templates nobody changed, and only those
     let mut s = open(r#"{"ui":"vi","templates":[{"name":"Trau chuốt","what":"Sửa câu cho gọn và đúng, giữ nguyên ý."},{"name":"Thành prompt","what":"của tôi"}]}"#).settings;
-    let summary = Task::Summary { room: false };
+    let summary = Task::Summary(Voices::Sides);
     assert!(explain(401, OPENROUTER).contains("Khóa OpenRouter") && prompt(&summary, "", &[]).0.contains(r#""who": "Bạn" or "Bên kia""#));
+    // typed without accents it is still Vietnamese, if the screens are
+    assert!(prompt(&Task::Ask { q: "speaker la ai", who: Voices::Room }, "", &[]).0.contains("Write the answer in Vietnamese, unless"));
     s.ui = "en".into();
     s.speak();
     assert_eq!(s.templates.iter().map(|t| t.what.as_str()).collect::<Vec<_>>(), ["Make it clear, correct and concise. Keep the meaning.", "của tôi"]);

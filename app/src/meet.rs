@@ -1,7 +1,7 @@
 //! Recording a meeting: two files while it runs, words afterwards, a summary if the AI is on. Sound files from elsewhere
 //! join in at the words.
 use crate::{flow::{Core, lock}, mic};
-use blitz_core::{asr::Word, llm::{self, Task}, meeting::Meeting, sound, store, tr, wav};
+use blitz_core::{asr::Word, llm::{self, Task, Voices}, meeting::{self, Meeting}, sound, store, tr, wav};
 use serde_json::json;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -65,6 +65,8 @@ fn files(c: &Core, id: u64) -> [PathBuf; 2] {
 
 /// How often the app may close on one recording without getting further. A file that brings the app down must not do so for ever.
 const TRIES: u8 = 5;
+/// How much of a conversation the AI sorts by speaker at a time, in pieces. Its answer has to fit.
+const SORT: usize = 400;
 
 impl Core {
     pub fn meet_start(self: &Arc<Self>) -> Result<(), String> {
@@ -284,8 +286,12 @@ impl Core {
             // the words are kept, the hours of sound are not
             self.clear(id);
         }
-        if self.ai().is_ok() && let Err(e) = self.meet_sum(id) {
-            self.meet_edit(id, |m| m.error = e);
+        if self.ai().is_ok() {
+            // the names make the summary better, but it does not need them
+            self.meet_who(id).ok();
+            if let Err(e) = self.meet_sum(id) {
+                self.meet_edit(id, |m| m.error = e);
+            }
         }
     }
     pub fn meet_edit(&self, id: u64, f: impl FnOnce(&mut Meeting)) {
@@ -297,19 +303,45 @@ impl Core {
         drop(s);
         self.say("meeting", json!(id));
     }
-    fn meet_text(&self, id: u64) -> Result<(String, bool), String> {
-        self.store().data.meetings.iter().find(|m| m.id == id).map(|m| (m.transcript(), m.room)).filter(|t| !t.0.is_empty()).ok_or(tr("This meeting has no text yet.", "Cuộc họp này chưa có chữ.").into())
+    /// Lets the AI work out from the words who speaks when one microphone heard everybody.
+    pub fn meet_who(&self, id: u64) -> Result<(), String> {
+        if !lock(&self.sorting).insert(id) {
+            return Ok(());
+        }
+        self.say("meeting", json!(id));
+        let r = self.who(id);
+        lock(&self.sorting).remove(&id);
+        self.meet_edit(id, |m| if let Ok((names, by)) = &r { m.tell_apart(names, by) });
+        r.map(|_| ())
+    }
+    /// The names, and for each piece of the recording the number of one.
+    fn who(&self, id: u64) -> Result<(Vec<String>, Vec<u8>), String> {
+        let Some(p) = self.store().data.meetings.iter().find(|m| m.id == id && m.room).map(Meeting::pieces).filter(|p| !p.is_empty()) else { return Ok((vec![], vec![])) };
+        let (mut names, mut by) = (vec![], vec![]);
+        for part in p.chunks(SORT) {
+            let r = self.ask_ai(&Task::Speakers { known: &names, last: by.last().copied().unwrap_or(0) }, &meeting::numbered(part), &[], Duration::from_secs(90), None)?;
+            let (all, who) = llm::json_in(&r).and_then(|v| meeting::turns(&v, part.len())).ok_or(tr("The AI could not tell the speakers apart. Try again.", "AI chưa tách được người nói. Thử lại."))?;
+            if all.len() < names.len() {
+                return Err(tr("The AI could not tell the speakers apart. Try again.", "AI chưa tách được người nói. Thử lại.").into());
+            }
+            names = all;
+            by.extend(who);
+        }
+        Ok((names, by))
+    }
+    fn meet_text(&self, id: u64) -> Result<(String, Voices), String> {
+        self.store().data.meetings.iter().find(|m| m.id == id).map(|m| (m.transcript(), m.voices())).filter(|t| !t.0.is_empty()).ok_or(tr("This meeting has no text yet.", "Cuộc họp này chưa có chữ.").into())
     }
     pub fn meet_sum(&self, id: u64) -> Result<(), String> {
-        let (t, room) = self.meet_text(id)?;
-        let r = self.ask_ai(&Task::Summary { room }, &t, &[], Duration::from_secs(90), None)?;
+        let (t, who) = self.meet_text(id)?;
+        let r = self.ask_ai(&Task::Summary(who), &t, &[], Duration::from_secs(90), None)?;
         let v = llm::json_in(&r).ok_or(tr("The AI sent a summary BlitzFlow can’t read. Try again.", "AI tóm tắt sai định dạng. Thử lại."))?;
         self.meet_edit(id, |m| { m.apply(&v); m.error.clear(); });
         Ok(())
     }
     pub fn meet_ask(&self, id: u64, q: &str) -> Result<String, String> {
-        let (t, room) = self.meet_text(id)?;
-        self.ask_ai(&Task::Ask { q, room }, &t, &[], Duration::from_secs(60), None)
+        let (t, who) = self.meet_text(id)?;
+        self.ask_ai(&Task::Ask { q, who }, &t, &[], Duration::from_secs(60), None)
     }
     pub fn meet_delete(&self, id: u64) -> Result<(), String> {
         lock(&self.writing).remove(&id);

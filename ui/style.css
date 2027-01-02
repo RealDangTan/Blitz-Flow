@@ -165,6 +165,9 @@ ul,ol{list-style:none}
 .using b{color:var(--fg);font-weight:650}
 .facts{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;border-top:1px solid var(--ln);padding-top:14px}
 .facts dd{font-size:22px;line-height:28px;font-weight:750;letter-spacing:-.015em}
+.who{display:flex;align-items:center;gap:2px;min-width:0;margin:-9px 0 -9px -8px;padding:9px 8px;border:0;border-radius:10px;background:none;font:inherit;cursor:pointer}
+.tx{flex:1;min-width:0;padding:7px 0;font-size:16px;line-height:21px;overflow-wrap:anywhere}
+.tx.did{color:var(--fg2);text-decoration:line-through}
 .bub{max-width:86%;box-sizing:border-box;padding:10px 14px 11px;border-radius:16px}
 .msg{padding:12px 14px;border-radius:14px;background:#06302A;font-size:15px;line-height:21px;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
 .spin{animation:lv 620ms ease-in-out infinite alternate}

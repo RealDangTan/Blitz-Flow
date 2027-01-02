@@ -1,6 +1,6 @@
 //! What the pages can ask for.
 use crate::{flow, meet, os};
-use blitz_core::{cloud, hotkey::{Binds, Kind}, llm, store::{Item, Settings}, text::{self, Pair}, tr};
+use blitz_core::{cloud, hotkey::{Binds, Kind}, llm, meeting::Todo, store::{Item, Settings}, text::{self, Pair}, tr};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::SeqCst;
@@ -24,11 +24,11 @@ fn boot() -> R<Value> {
     let s = c.store();
     let missing = if s.settings.no_local { vec![] } else { c.engine.missing() };
     #[cfg(target_os = "android")]
-    let perms = os::perms();
+    let (perms, early) = (os::perms(), crate::early());
     #[cfg(not(target_os = "android"))]
-    let perms = Value::Null;
+    let (perms, early) = (Value::Null, Value::Null);
     Ok(json!({"settings": s.settings, "keys": c.keyed(), "dict": s.data.dict, "snips": s.data.snips, "notes": s.data.notes, "today": s.today(),
-        "os": std::env::consts::OS, "version": env!("CARGO_PKG_VERSION"), "missing": missing, "perms": perms, "loose": s.history.iter().rev().take(1).find(|i| i.loose).map(light)}))
+        "os": std::env::consts::OS, "version": env!("CARGO_PKG_VERSION"), "missing": missing, "perms": perms, "early": early, "loose": s.history.iter().rev().take(1).find(|i| i.loose).map(light)}))
 }
 
 /// Merges the given fields into the settings and applies them at once.
@@ -258,27 +258,44 @@ fn stats() -> R<Value> {
 fn meetings() -> R<Value> {
     let c = core()?;
     let rec = flow::lock(&c.meeting).as_ref().map(|r: &meet::Running| json!({"secs": r.start.elapsed().as_secs(), "alone": r.alone, "room": r.room, "id": r.id}));
-    let writing = flow::lock(&c.writing).clone();
+    let (writing, sorting) = (flow::lock(&c.writing).clone(), flow::lock(&c.sorting).clone());
     let s = c.store();
-    Ok(json!({"rec": rec, "writing": writing, "list": s.data.meetings}))
+    Ok(json!({"rec": rec, "writing": writing, "sorting": sorting, "list": s.data.meetings}))
 }
 #[tauri::command]
-async fn meet(what: String, id: u64, text: String, on: bool) -> R<String> {
+async fn meet(what: String, id: u64, text: String) -> R<String> {
     let c = core()?;
     match what.as_str() {
         "start" => c.meet_start()?,
         "stop" => c.meet_stop()?,
         "sum" => c.meet_sum(id)?,
+        "who" => c.meet_who(id)?,
         "ask" => return c.meet_ask(id, &text),
         "delete" => c.meet_delete(id)?,
         "title" => c.meet_edit(id, |m| m.title = text.trim().chars().take(60).collect()),
-        "todo" => c.meet_edit(id, |m| m.todos.iter_mut().filter(|t| t.text == text).for_each(|t| t.done = on)),
         _ => {
             c.meet_edit(id, |m| (m.busy, m.error) = (true, String::new()));
             c.meet_write(id);
         }
     }
     Ok(String::new())
+}
+
+/// What the user changed by hand in a recording: its to-dos, the names of the speakers, or whose line one is.
+#[tauri::command]
+fn fix(id: u64, todos: Option<Vec<Todo>>, names: Option<Vec<String>>, line: Option<(usize, u8)>) -> R {
+    core()?.meet_edit(id, |m| {
+        if let Some(t) = todos {
+            m.todos = t;
+        }
+        if let Some(n) = names.filter(|n| n.len() == m.names.len()) {
+            m.names = n.iter().map(|n| n.trim().chars().take(40).collect()).collect();
+        }
+        if let Some((n, by)) = line && by as usize <= m.names.len() && let Some(l) = m.lines.get_mut(n) {
+            l.by = by;
+        }
+    });
+    Ok(())
 }
 
 #[cfg(desktop)]
@@ -326,6 +343,9 @@ mod desk {
             }
         }
     }
+    /// Only a phone hands text to other apps.
+    #[tauri::command]
+    pub fn hand() {}
     #[tauri::command]
     pub fn dock(win: tauri::WebviewWindow, what: &str, x: f64, y: f64, w: Option<f64>, h: Option<f64>, dpr: Option<f64>) {
         use crate::dock::*;
@@ -354,6 +374,11 @@ mod desk {
     pub fn dock(what: &str, x: f64, y: f64) {
         let _ = (x, y);
         os::setup(what);
+    }
+    /// Gives text to another app: "share" asks which one, "plan" opens the calendar with a new entry.
+    #[tauri::command]
+    pub fn hand(what: &str, text: &str) {
+        os::hand(what, text);
     }
     /// The page plays it itself here.
     #[tauri::command]
@@ -394,5 +419,5 @@ fn update(what: String) -> R<Value> {
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_plan, speech_models, ai_try, ai_bill, ai_account, stats, meetings, meet, update, langs, desk::window, desk::dock, desk::play, desk::bring]
+    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_plan, speech_models, ai_try, ai_bill, ai_account, stats, meetings, meet, fix, update, langs, desk::window, desk::dock, desk::play, desk::bring, desk::hand]
 }

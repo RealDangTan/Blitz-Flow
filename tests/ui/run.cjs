@@ -141,6 +141,47 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     // something held over the window
     await p.evaluate(() => window.__emit('tauri://drag-enter', { paths: ['a.mp3'] })); await p.getByText(L('Drop to turn it into text', 'Thả vào để lấy chữ')).waitFor(); await p.shot('file-over'); await p.evaluate(() => window.__emit('tauri://drag-leave', null)); assert.equal(await p.locator('.drop').count(), 0); await p.close();
   });
+  await test('a shared file opens by itself', async () => {
+    const waits = L('Waiting its turn', 'Đang chờ tới lượt');
+    // it was there before the page: straight to it, without the home page in between
+    let p = await open('index.html?os=android&shared'); await p.getByText(waits).waitFor(); assert.equal(await p.locator('#talk').count(), 0); await p.shot('shared'); await p.close();
+    // somebody who never opened the app sees the introduction first, then the file
+    p = await open('index.html?os=android&shared&first'); assert.equal(await p.getByText(waits).count(), 0); const last = p.getByRole('button', { name: L('Start using it', 'Bắt đầu dùng') });
+    for (let i = 0; i < 9 && !await last.count(); i++) { await p.getByRole('button', { name: L(/^(English, included|Later|Skip|Next)$/, /^(Tiếng Anh, có sẵn|Để sau|Bỏ qua|Tiếp)$/) }).first().click(); await p.waitForTimeout(60); }
+    await last.click(); await p.getByText(waits).waitFor(); await p.close();
+    // one that could not be read says why
+    p = await open('index.html?os=android&shared=bad'); await p.getByText('a.m4a: ?').waitFor(); await p.locator('#talk').waitFor(); await p.close();
+  });
+  await test('who speaks in one recording', async () => {
+    const p = await open('index.html?os=android&shared'), ai = p.getByRole('button', { name: L('Turn on AI to tell speakers apart', 'Bật AI để tách người nói') }), go = p.getByRole('button', { name: L('Tell speakers apart with AI', 'Tách người nói bằng AI') });
+    await p.evaluate(() => { window.__step(); window.__step(); }); await ai.waitFor(); await p.shot('who-no-ai');
+    await p.evaluate(() => window.__TAURI__.core.invoke('set', { patch: { ai: true } }).then(s => window.__emit('settings', s))); await p.getByRole('button', { name: L('Summary', 'Tóm tắt') }).click(); await p.getByRole('button', { name: L('Transcript', 'Lời thoại') }).click();
+    // while the app does it by itself, nobody can ask for it a second time
+    const redraw = ids => p.evaluate(ids => { window.__sorting = ids.length ? [window.__last] : []; window.__emit('meeting', window.__last); }, ids); await p.evaluate(async () => { window.__last = (await window.__TAURI__.core.invoke('meetings')).list[0].id; });
+    await redraw([1]); const busy = p.getByRole('button', { name: L('Working out who speaks', 'Đang tách người nói') }); await busy.waitFor(); assert(await busy.isDisabled()); await redraw([]);
+    await go.click(); const name = p.getByRole('button', { name: L('Speaker: Doctor', 'Người nói: Bác sĩ') }); await name.first().waitFor(); assert.equal(await name.count(), 2); await p.shot('who');
+    // both sides of the page
+    const [a, b] = await p.locator('.bub').evaluateAll(l => l.map(e => e.getBoundingClientRect().left)); assert(b > a, `${a} ${b}`);
+    await p.getByRole('button', { name: L('Copy', 'Sao chép') }).click(); assert((await p.calls('copy'))[0].text.startsWith(L('Patient: Good morning, doctor', 'Bệnh nhân: Chào bác sĩ')));
+    // one line was somebody else's
+    await name.first().click(); await p.shot('who-menu'); await p.getByRole('option', { name: L('Patient', 'Bệnh nhân'), exact: true }).click(); await p.waitForFunction(() => window.__log.some(l => l[0] === 'fix')); assert.deepEqual((await p.calls('fix'))[0].line, [1, 1]); await p.waitForTimeout(200); assert.equal(await name.count(), 1);
+    // and a name of their own; a redraw meanwhile takes nothing away
+    await name.click(); await p.getByRole('option', { name: L('Rename Doctor…', 'Đổi tên Bác sĩ…') }).click(); const field = p.getByLabel(L('Name of the speaker', 'Tên người nói')); await field.fill('Lan'); await p.shot('who-rename');
+    await p.evaluate(() => window.__emit('meeting', window.__log.findLast(l => l[0] === 'fix')[1].id)); await p.waitForTimeout(80); assert.equal(await field.inputValue(), 'Lan');
+    await p.getByRole('button', { name: L('Save', 'Lưu'), exact: true }).click(); await p.getByRole('button', { name: L('Speaker: Lan', 'Người nói: Lan') }).waitFor(); assert.equal(await field.count(), 0); await p.close();
+  });
+  await test('what to do with a to-do', async () => {
+    for (const os of ['windows', 'android']) {
+      const p = await open(`index.html?os=${os}`), fixed = async () => (await p.calls('fix')).at(-1).todos, pick = async n => { await p.getByRole('button', { name: L(/^Options for/, /^Tùy chọn cho/) }).first().click(); await p.getByRole('option', { name: n, exact: true }).click(); await p.waitForTimeout(200); };
+      await p.getByRole('button', { name: L('Notes', 'Ghi chú') }).click(); await p.getByRole('button', { name: L('Meetings', 'Cuộc họp') }).click(); await p.getByText(L('Morning meeting', 'Cuộc họp sáng')).click(); await p.locator('.ck').first().waitFor();
+      const n = await p.locator('.ck').count(), was = (await p.locator('.tx').first().evaluate(e => e.firstChild.data)), had = await p.locator('.ck').first().isChecked();
+      await p.locator('.ck').first().click(); await p.waitForTimeout(80); assert.equal((await fixed())[0].done, !had); assert.equal(await p.locator('.tx').first().evaluate(e => getComputedStyle(e).textDecorationLine), had ? 'none' : 'line-through');
+      await p.getByRole('button', { name: L(/^Options for/, /^Tùy chọn cho/) }).first().click(); await p.shot(`todo-menu-${os}`); assert.equal(await p.getByRole('option', { name: L('Add to calendar', 'Thêm vào lịch') }).count(), os === 'android' ? 1 : 0); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+      if (os === 'android') { await pick(L('Add to calendar', 'Thêm vào lịch')); await pick(L('Send to another app', 'Gửi sang app khác')); assert.deepEqual(await p.calls('hand'), [{ what: 'plan', text: was }, { what: 'share', text: was }]); }
+      await pick(L('Edit', 'Sửa')); await p.getByLabel(L('To-do', 'Việc cần làm')).fill('ABC'); await p.shot('todo-edit'); await p.keyboard.press('Enter'); await p.getByText('ABC').waitFor(); assert.equal((await fixed())[0].text, 'ABC');
+      await pick(L('Delete', 'Xóa')); assert.equal(await p.locator('.ck').count(), n - 1); await p.getByRole('button', { name: L('Undo', 'Hoàn tác') }).click(); await p.waitForTimeout(80); assert.equal(await p.locator('.ck').count(), n); await p.close();
+    }
+  });
   await test('words and snippets', async () => {
     const p = await open(); await p.getByRole('button', { name: L('Words', 'Từ'), exact: true }).click(); await p.getByPlaceholder(L('get hub', 'đíp loi')).waitFor(); await p.shot('words');
     await p.getByPlaceholder(L('get hub', 'đíp loi')).fill('pi a'); await p.getByPlaceholder(L('GitHub', 'deploy')).fill('PR'); await p.getByRole('button', { name: L('Add word', 'Thêm từ') }).click(); await p.waitForTimeout(80);

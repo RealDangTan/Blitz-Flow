@@ -73,6 +73,9 @@ pub fn copy(s: &str) {
 pub fn setup(what: &str) {
     say("setup", &[what]);
 }
+pub fn hand(what: &str, s: &str) {
+    say("hand", &[what, s]);
+}
 pub fn perms() -> Value {
     serde_json::from_str(&ask("permsJson")).unwrap_or_default()
 }

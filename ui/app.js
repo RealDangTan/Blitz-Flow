@@ -83,9 +83,9 @@ const choose = (label, list, cur, f, plain) => {
   const s = opens(h('button', { class: 'k s sc' }, now, icon('down', 16, 2.2)), label, list, cur, (v, t) => { now.textContent = t; f(v); });
   return plain ? s : h('div', { class: 'row' }, h('span', { class: 't' }, label), s);
 };
-/** Makes a button open the app's own menu: `list` is [value, text] pairs, `f` hears about a new choice. */
+/** Makes a button open the app's own menu: `list` is [value, text] pairs, `f` hears about a new choice. Without `cur` they are things to do. */
 function opens(b, label, list, cur, f) {
-  const say = () => b.setAttribute('aria-label', `${label}: ${list.find(([v]) => v === cur)?.[1] ?? cur}`);
+  const say = () => b.setAttribute('aria-label', cur == null ? label : `${label}: ${list.find(([v]) => v === cur)?.[1] ?? cur}`);
   say(); b.setAttribute('aria-haspopup', 'listbox'); b.setAttribute('aria-expanded', 'false');
   b.addEventListener('click', () => {
     const shut = () => {
@@ -96,7 +96,7 @@ function opens(b, label, list, cur, f) {
       move(box, [{}, { transform: 'scale(.95)' }], 120, 'ease-in', { fill: 'forwards' });
       if (a) a.onfinish = () => veil.remove(); else veil.remove();
     };
-    const items = list.map(([v, t]) => h('button', { class: 'mi', role: 'option', 'aria-selected': String(v === cur), onclick: () => { shut(); if (v !== cur) { cur = v; say(); f(v, t); } } }, h('span', { class: 'one' }, t), v === cur && icon('check', 20, 2.8)));
+    const items = list.map(([v, t]) => h('button', { class: 'mi', role: 'option', 'aria-selected': String(v === cur), onclick: () => { shut(); if (v === cur) return; if (cur != null) { cur = v; say(); } f(v, t); } }, h('span', { class: 'one' }, t), v === cur && icon('check', 20, 2.8)));
     const box = h('div', { class: 'menu', role: 'listbox', 'aria-label': label }, items);
     const veil = h('div', { class: 'veil', onclick: e => { if (e.target === veil) shut(); }, onkeydown: e => {
       const n = items.indexOf(document.activeElement), to = { ArrowDown: n + 1, ArrowUp: n - 1, Home: 0, End: items.length - 1 }[e.key];
@@ -152,7 +152,6 @@ on('update', v => {
   document.getElementById('up')?.replaceWith(upRow());
   document.getElementById('gear')?.setAttribute('aria-label', gear());
 });
-on('oops', fail);
 
 /** Asks once more on the button itself before deleting. */
 function sure(btn, act) {
@@ -234,8 +233,11 @@ const holdProps = () => ({ onpointerdown: pressKey, onpointerup: letGo, onpointe
 const talkKey = () => h('div', { class: 'pair' }, h('div', { class: 'hole talk', id: 'talk' }, h('button', { class: 'big', 'aria-label': tr('Hold to talk, let go to paste', 'Giữ để nói, thả để dán'), ...holdProps() },
   h('span', { class: 'cap' }, h('span', { class: 'kl' }, icon(mobile() ? 'mic' : 'caps', 18), h('span', {}, mobile() ? tr('Microphone', 'Micro') : combo('hold')), h('span', { class: 'led' })), h('span', { class: 'd', id: 'legend' }, tr('Hold to talk', 'Giữ để nói'))))),
   h('div', { class: 'hole bring' }, h('button', { class: 'big', id: 'bring', 'aria-label': tr('Turn an audio file into text', 'Lấy chữ từ file ghi âm'), title: tr('Turn an audio file into text', 'Lấy chữ từ file ghi âm'), onclick: () => quiet(run('bring')) }, h('span', { class: 'cap' }, icon('file', 28)))));
-// chosen or dropped files are on their way to becoming text
-on('brought', ids => { if (page.name !== 'welcome') quiet(ids.length === 1 ? go('meet', { id: ids[0] }) : go('notes', { tab: 'meets' })); });
+// chosen, dropped or shared files are on their way to becoming text; somebody new sees the introduction first
+let came = [];
+const land = () => { if (!came.length || !S?.welcomed) return; const ids = came; came = []; return ids.length === 1 ? go('meet', { id: ids[0] }) : go('notes', { tab: 'meets' }); };
+const brought = ids => { came.push(...ids); return land(); };
+const ears = [on('brought', ids => quiet(Promise.resolve(brought(ids)))), on('oops', fail)];
 let over;
 const lift = () => { over?.remove(); over = null; };
 on('tauri://drag-enter', v => { if (over || !v?.paths?.length) return; root.append(over = h('div', { class: 'drop' }, icon('file', 56), h('p', { class: 'h' }, tr('Drop to turn it into text', 'Thả vào để lấy chữ')))); });
@@ -348,7 +350,7 @@ const pages = {
     const tab = page.tab ?? 'notes', head = h('div', { style: 'flex:none;padding:0 20px' }, segs([['notes', tr('Notes', 'Ghi chú')], ['meets', tr('Meetings', 'Cuộc họp')]], tab, t => go('notes', { tab: t })));
     if (tab === 'meets') {
       const m = await call('meetings');
-      const flip = async () => { await run('meet', { what: m.rec ? 'stop' : 'start', id: 0, text: '', on: false }); hole.classList.toggle('on', !m.rec); hole.classList.toggle('lit', !m.rec); await pause(140); again(); };
+      const flip = async () => { await run('meet', { what: m.rec ? 'stop' : 'start', id: 0, text: '' }); hole.classList.toggle('on', !m.rec); hole.classList.toggle('lit', !m.rec); await pause(140); again(); };
       const online = m.rec ? !m.rec.room : S.meet_online && !mobile();
       const t0 = Date.now() - (m.rec?.secs ?? 0) * 1000, time = h('span', { style: 'font-variant-numeric:tabular-nums' }, m.rec ? clock(m.rec.secs) : '');
       if (m.rec) { const t = setInterval(() => { time.textContent = clock((Date.now() - t0) / 1000); }, 500); leave = () => clearInterval(t); }
@@ -386,10 +388,41 @@ const pages = {
   },
 
   async meet() {
-    const { list, writing } = await call('meetings'), m = list.find(x => x.id === page.id);
+    const { list, writing, sorting } = await call('meetings'), m = list.find(x => x.id === page.id);
     if (!m) { page = { name: 'notes', tab: 'meets' }; return pages.notes(); }
     const tab = page.tab ?? (m.file ? 'talk' : 'sum'), me = m.me.reduce((a, b) => a + b, 0), all = me + m.them.reduce((a, b) => a + b, 0) || 1, pc = Math.round(me / all * 100), top = Math.max(.1, ...m.me, ...m.them);
-    const ask = (what, extra = {}) => run('meet', { what, id: m.id, text: '', on: false, ...extra });
+    const ask = what => run('meet', { what, id: m.id, text: '' }), fix = v => quiet(run('fix', { id: m.id, ...v })), names = m.names ?? [];
+    // one microphone for several people: the AI guesses from the words who says what
+    const named = m.room && names.length > 1, by = l => named ? names[l.by - 1] : m.room ? null : side(l.me);
+    /** A field in place of a text. `page.edit` says which one is open, `page.typed` keeps what it holds when the page is drawn again. */
+    const edit = id => { page.edit = id; page.typed = null; again(); };
+    const write = (was, label, save) => {
+      const field = h('input', { class: 'in sel', id: 'typed', value: page.typed ?? was, 'aria-label': label, maxlength: 200, style: 'height:46px;flex:1;min-width:0', oninput: () => { page.typed = field.value; }, onkeydown: e => { if (e.key === 'Escape') edit(null); } });
+      if (page.typed == null) { page.typed = was; requestAnimationFrame(() => field.select()); }
+      return h('form', { style: 'flex:1;min-width:0;display:flex;gap:10px;align-items:center', onsubmit: async e => { e.preventDefault(); const v = field.value.trim(); if (!v) return field.focus(); page.edit = page.typed = null; if (v !== was) await save(v); again(); } }, field, h('button', { class: 'k s2', style: 'height:44px;flex:none' }, tr('Save', 'Lưu')));
+    };
+    const todo = (t, n) => {
+      if (page.edit === `todo${n}`) return h('div', { class: 'row' }, write(t.text, tr('To-do', 'Việc cần làm'), text => fix({ todos: m.todos.map(x => x === t ? { ...x, text } : x) })));
+      const act = {
+        plan: () => run('hand', { what: 'plan', text: t.text }), share: () => run('hand', { what: 'share', text: t.text }), edit: () => edit(`todo${n}`),
+        copy: async () => { await run('copy', { text: t.text }); toast(tr('Copied', 'Đã chép'), null, null, 1600); },
+        drop: async () => { await fix({ todos: m.todos.filter(x => x !== t) }); toast(tr('To-do deleted', 'Đã xóa việc này'), tr('Undo', 'Hoàn tác'), () => fix({ todos: m.todos })); },
+      };
+      const list = [mobile() && ['plan', tr('Add to calendar', 'Thêm vào lịch')], mobile() && ['share', tr('Send to another app', 'Gửi sang app khác')], ['copy', tr('Copy', 'Sao chép')], ['edit', tr('Edit', 'Sửa')], ['drop', tr('Delete', 'Xóa')]].filter(Boolean);
+      return h('div', { class: 'row', style: 'gap:4px' }, h('label', { style: 'flex:1;min-width:0;display:flex;align-items:center;gap:14px;cursor:pointer' }, h('input', { type: 'checkbox', class: 'ck', checked: t.done, onchange: e => fix({ todos: m.todos.map(x => x === t ? { ...x, done: e.target.checked } : x) }) }),
+        h('span', { class: t.done ? 'tx did' : 'tx' }, t.text, !m.room && h('span', { class: 'sub', style: 'display:block' }, side(t.who === 'me')))),
+        opens(h('button', { class: 'ib dim', style: 'margin-right:-10px' }, icon('more', 22)), tr(`Options for “${t.text}”`, `Tùy chọn cho “${t.text}”`), list, null, k => quiet(Promise.resolve(act[k]()))));
+    };
+    const apart = small => {
+      const busy = () => { b.replaceChildren(mark(20, '#F3F6EC', true), tr('Working out who speaks', 'Đang tách người nói')); b.disabled = true; };
+      const b = h('button', small ? { class: 'k g s2' } : { class: 'k g', style: 'height:46px;width:100%;margin:14px 0 8px' }, icon('who'), small ? tr('Sort speakers again', 'Tách lại người nói') : S.ai ? tr('Tell speakers apart with AI', 'Tách người nói bằng AI') : tr('Turn on AI to tell speakers apart', 'Bật AI để tách người nói'));
+      b.onclick = async () => {
+        if (!S.ai) return go('ai', { back: page });
+        busy(); await quiet(ask('who')); if (page.name === 'meet' && page.id === m.id) again();
+      };
+      if (sorting.includes(m.id)) busy();
+      return b;
+    };
     const sumBtn = h('button', { class: 'k g', style: 'height:46px;width:100%;margin:14px 0 6px', onclick: async () => {
       if (!S.ai) return go('ai', { back: page });
       sumBtn.replaceChildren(mark(20, '#F3F6EC', true), tr('Summarizing', 'Đang tóm tắt')); sumBtn.disabled = true;
@@ -403,25 +436,32 @@ const pages = {
         h('span', { style: 'height:42px;display:flex;align-items:flex-end' }, h('i', { style: `width:5px;border-radius:2px 2px 0 0;background:#F3F6EC;height:${Math.round(2 + a / top * 38)}px` })), h('i', { style: `width:5px;border-radius:0 0 2px 2px;background:#4FAE92;height:${Math.round(2 + m.them[n] / top * 38)}px` })))),
       h('div', { style: 'font-size:14px;line-height:18px;font-weight:650;color:#9AD9C2' }, tr(`The other side spoke ${100 - pc}%`, `Bên kia nói ${100 - pc}%`))],
       m.summary ? h('p', { class: 'd sel', style: `margin:18px 0 14px;font-size:${m.summary.length > 140 ? 19 : 25}px;line-height:1.24;font-weight:700;letter-spacing:-.015em;text-wrap:pretty` }, m.summary) : sumBtn,
-      m.todos.map(t => h('label', { class: 'row', style: 'gap:14px;cursor:pointer' }, h('input', { type: 'checkbox', class: 'ck', checked: t.done, onchange: e => quiet(ask('todo', { text: t.text, on: e.target.checked })) }), h('span', { class: 't', style: 'padding:7px 0' }, t.text, !m.room && h('span', { class: 'sub', style: 'display:block' }, side(t.who === 'me'))))),
+      m.todos.map(todo),
       (page.asked ?? []).map(a => h('div', { style: 'margin-top:14px' }, h('p', { style: 'font-weight:650;margin-bottom:6px' }, a.q), h('div', { class: 'msg' }, a.a ?? tr('Looking…', 'Đang tìm…'))))];
-    const lines = () => h('div', { style: 'display:flex;flex-direction:column;gap:12px;padding-top:14px' }, m.lines.map(l => h('div', { class: 'bub sel', style: l.me && !m.room ? 'align-self:flex-end;background:#F3F6EC;color:#0B2E27' : 'align-self:flex-start;background:#06302A' },
-      h('div', { style: 'display:flex;justify-content:space-between;gap:16px;font-size:13px;line-height:17px;font-weight:650' }, !m.room && side(l.me), h('span', { style: 'font-weight:500' }, clock(l.at))), h('div', { style: 'margin-top:3px;font-size:15px;line-height:20px' }, l.text))));
-    const all_ = m.lines.map(l => m.file ? l.text : `[${clock(l.at)}] ${m.room ? '' : side(l.me) + ': '}${l.text}`).join('\n');
+    // two people sit on two sides; more of them are told apart by colour
+    const COLORS = ['#9AD9C2', '#FFE23D', '#FFB09C', '#B9D4FF', '#E7C6FF', '#F3F6EC'], right = l => m.room ? names.length === 2 && l.by === 2 : l.me;
+    const rename = k => [[...names.map((n, i) => [i + 1, n]), ['edit', tr(`Rename ${names[k - 1]}…`, `Đổi tên ${names[k - 1]}…`)]], k];
+    const speaker = (l, n) => named && by(l) ? opens(h('button', { class: 'who', style: `color:${right(l) ? '#0B2E27' : COLORS[(l.by - 1) % COLORS.length]}` }, h('span', { class: 'one' }, by(l)), icon('down', 14)), tr('Speaker', 'Người nói'), ...rename(l.by), v => v === 'edit' ? edit(`name${l.by}`) : fix({ line: [n, v] })) : h('span', {}, by(l) ?? '');
+    const lines = () => [m.room && !m.busy && m.lines.length > 0 && (named ? h('p', { class: 'sub', style: 'margin-top:12px' }, tr('The AI guessed who speaks from the words, so it can be wrong. Tap a name to change it.', 'AI đoán người nói dựa vào nội dung nên có thể nhầm. Chạm vào tên để sửa.')) : names.length ? h('p', { class: 'sub', style: 'margin-top:12px' }, tr(`Only one speaker was found: ${names[0]}.`, `Chỉ thấy một người nói: ${names[0]}.`)) : apart()),
+      h('div', { style: 'display:flex;flex-direction:column;gap:12px;padding-top:14px' }, m.lines.map((l, n) => h('div', { class: 'bub sel', style: right(l) ? 'align-self:flex-end;background:#F3F6EC;color:#0B2E27' : 'align-self:flex-start;background:#06302A' },
+        h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:13px;line-height:17px;font-weight:650' }, speaker(l, n), h('span', { style: 'font-weight:500' }, clock(l.at))), h('div', { style: 'margin-top:3px;font-size:15px;line-height:20px' }, l.text))))];
+    const all_ = m.lines.map(l => `${m.file ? '' : `[${clock(l.at)}] `}${by(l) ? by(l) + ': ' : ''}${l.text}`).join('\n'), naming = tab === 'talk' && named && /^name/.test(page.edit ?? '') && +page.edit.slice(4);
     return [bar(() => go('notes', { tab: 'meets' }), called(m), copyButton(m.summary ? `${m.summary}\n${m.todos.map(t => `- ${t.text}${m.room ? '' : ` (${side(t.who === 'me')})`}`).join('\n')}\n\n${all_}` : all_, undefined, 'ib')),
-      h('div', { style: 'flex:none;padding:0 20px' }, segs([['sum', tr('Summary', 'Tóm tắt')], ['talk', tr('Transcript', 'Lời thoại')]], tab, t => go('meet', { ...page, tab: t }))),
+      h('div', { style: 'flex:none;padding:0 20px' }, segs([['sum', tr('Summary', 'Tóm tắt')], ['talk', tr('Transcript', 'Lời thoại')]], tab, t => go('meet', { ...page, tab: t, edit: null }))),
+      naming && h('div', { style: 'flex:none;display:flex;padding:16px 20px 2px' }, write(names[naming - 1], tr('Name of the speaker', 'Tên người nói'), v => fix({ names: names.map((x, i) => i === naming - 1 ? v.slice(0, 40) : x) }))),
       h('div', { class: 'pg grow', style: 'display:block;padding-bottom:16px' },
         (m.error || !m.busy && !m.lines.length) && h('p', { class: 'msg', style: 'margin-top:12px' }, m.error || tr('Nobody was heard speaking.', 'Không nghe thấy ai nói.')),
         m.busy ? h('div', { class: 'empty', style: `align-items:flex-start${m.file ? ';height:calc(100% - 70px)' : ''}` }, mark(48, '#F3F6EC', true), h('p', { class: 'h', role: 'status', 'data-stage': m.id }, stage(m.id, writing[m.id], m.file)), h('p', { class: 'sub' }, !m.secs ? tr('You can carry on with other things.', 'Bạn cứ làm việc khác.') : tr(`The recording is ${long(m.secs)} long. You can carry on with other things. If BlitzFlow is closed, it goes on from here the next time.`, `Bản ghi ${long(m.secs)}. Bạn cứ làm việc khác. Nếu app bị tắt, lần mở sau sẽ viết tiếp.`))) : tab === 'sum' ? sum() : lines(),
-        (!m.busy || m.file) && h('div', { style: 'display:flex;gap:8px;margin-top:18px' },
+        (!m.busy || m.file) && h('div', { style: 'display:flex;flex-wrap:wrap;gap:12px 8px;margin-top:18px' },
           !m.busy && !m.lines.length && h('button', { class: 'k g s2', onclick: async () => { quiet(ask('again')); setTimeout(again, 200); } }, tr('Recognize again', 'Nhận dạng lại')),
+          tab === 'talk' && S.ai && m.room && names.length > 0 && apart(true),
           sure(h('button', { class: 'k g s2' }, icon('trash'), m.busy ? tr('Stop and delete', 'Dừng và xóa') : m.file ? tr('Delete recording', 'Xóa bản ghi') : tr('Delete meeting', 'Xóa cuộc họp')), async () => { await ask('delete'); go('notes', { tab: 'meets' }); }))),
       S.ai && m.lines.length > 0 && tab === 'sum' && h('form', { style: 'flex:none;padding:10px 20px 20px;display:grid;grid-template-columns:minmax(0,1fr) 54px;gap:10px;align-items:start', onsubmit: async e => {
         e.preventDefault();
         const text = q.value.trim(); if (!text) return;
         const a = { q: text }; page.asked = [...page.asked ?? [], a];
         again();
-        a.a = await call('meet', { what: 'ask', id: m.id, text, on: false }).catch(String);
+        a.a = await call('meet', { what: 'ask', id: m.id, text }).catch(String);
         if (page.name === 'meet') again();
       } }, q, h('button', { class: 'k', 'aria-label': tr('Send the question', 'Gửi câu hỏi'), style: 'height:46px;padding:0' }, icon('send', 24)))];
   },
@@ -599,7 +639,7 @@ const pages = {
   /** The introduction: at the first start, and again from Settings. */
   async welcome() {
     const all = STEPS.filter(s => !(page.again && s === 'lang') && !(mobile() && ['edge', 'says'].includes(s))), n = Math.max(0, all.indexOf(page.step)), step = all[n];
-    const to = i => go('welcome', { again: page.again, step: all[i] }), end = async () => { if (page.again) return go('settings'); await set({ welcomed: true }); go('home'); }, last = n === all.length - 1, next = () => last ? end() : to(n + 1);
+    const to = i => go('welcome', { again: page.again, step: all[i] }), end = async () => { if (page.again) return go('settings'); await set({ welcomed: true }); return land() ?? go('home'); }, last = n === all.length - 1, next = () => last ? end() : to(n + 1);
     const top = bar(n ? () => to(n - 1) : page.again && (() => go('settings')), tr('How to use it', 'Cách dùng'), h('span', { class: 'way', role: 'img', 'aria-label': tr(`Step ${n + 1} of ${all.length}`, `Bước ${n + 1} trên ${all.length}`) }, all.map((_, i) => h('i', { class: i === n ? 'mk1 hi' : 'mk1' }))));
     const more = h('button', { class: 'k', style: 'flex:none;height:58px;margin-top:auto;font-size:18px', onclick: next }, last ? tr('Start using it', 'Bắt đầu dùng') : tr('Next', 'Tiếp'));
     const key = () => h('kbd', { class: 'k s' }, combo('hold')), steps = list => h('ol', { class: 'how' }, list.map((t, i) => h('li', {}, h('span', { class: 'no' }, String(i + 1)), h('span', {}, t))));
@@ -1004,11 +1044,15 @@ async function open() {
 }
 
 try {
+  // whatever happened before this comes with the answer, whatever happens after it is heard
+  await Promise.all(ears);
   B = await call('boot'); S = B.settings; speak(S.ui);
   window.addEventListener('resize', fit);
   up = await call('update', { what: 'state' }).catch(() => up);
   if (!S.welcomed) page = { name: 'welcome' };
-  await draw();
+  const early = k => (B.early ?? []).filter(e => e[0] === k).map(e => e[1]);
+  await (brought(early('brought').flat()) ?? draw());
+  early('oops').slice(-1).forEach(fail);
   if (B.missing.length) toast(tr(`Speech files are missing: ${B.missing.join(', ')}. Reinstall BlitzFlow.`, `Thiếu file nhận dạng: ${B.missing.join(', ')}. Cài lại BlitzFlow.`), null, null, 60000);
   watch();
 } catch (e) { root.replaceChildren(h('p', { class: 'pg', style: 'padding-top:60px' }, tr(`BlitzFlow could not open: ${e?.message ?? e}`, `Không mở được BlitzFlow: ${e?.message ?? e}`))); }

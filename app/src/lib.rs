@@ -176,8 +176,19 @@ fn shortcuts(app: &tauri::AppHandle) {
 /// Android's button lives without the window, so events go to the window only when there is one.
 #[cfg(target_os = "android")]
 static WINDOW: std::sync::Mutex<Option<tauri::AppHandle>> = std::sync::Mutex::new(None);
+/// What the page has to know but could not hear yet: a shared file is here long before the screens are. Nothing once it listens.
+#[cfg(target_os = "android")]
+static EARLY: std::sync::Mutex<Option<Vec<(String, serde_json::Value)>>> = std::sync::Mutex::new(Some(vec![]));
+#[cfg(target_os = "android")]
+pub fn early() -> Vec<(String, serde_json::Value)> {
+    flow::lock(&EARLY).take().unwrap_or_default()
+}
 #[cfg(target_os = "android")]
 pub fn forward(name: &str, v: serde_json::Value) {
+    if matches!(name, "brought" | "oops") && let Some(l) = &mut *flow::lock(&EARLY) {
+        l.push((name.into(), v));
+        return;
+    }
     if let Some(h) = &*flow::lock(&WINDOW) {
         h.emit(name, v).ok();
     }

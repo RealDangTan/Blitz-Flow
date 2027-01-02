@@ -144,12 +144,13 @@ On a computer, the button hides at one of the four edges of the screen and slide
 
 ## Audio files
 
-Already have a recording? Press the small file key next to **Hold to talk**, choose one or more files, and BlitzFlow writes down what was said. On a computer you can also drop files anywhere on the window.
+Already have a recording? Press the small file key next to **Hold to talk**, choose one or more files, and BlitzFlow writes down what was said. On a computer you can also drop files anywhere on the window. On Android you can start from the other end: press **Share** in your recorder, file manager or chat app and choose **BlitzFlow**.
 
 - **Files it reads:** MP3, M4A, AAC, WAV, FLAC, OGG, Opus, AIFF, CAF and the sound of MP4, MOV, MKV and WebM videos. That covers voice memos, most chat apps and most phone recorders. AMR, WMA and surround sound are not supported.
 - **Long recordings are fine.** You see how far it is, and can use BlitzFlow for other things meanwhile. Several files are done one after another.
 - **Closing the app loses nothing.** BlitzFlow keeps its own copy until the text is there. Open the app again and it goes on where it stopped, at most a few minutes of the recording earlier.
 - **Copy** gives you the plain text. The page also shows the time of each paragraph and, with AI turned on, a summary and a box for questions.
+- **Who said what.** With AI turned on, a conversation is split by speaker, with a name or a role for each. The AI works this out from the words, not from the voices, so it can be wrong: tap a name to correct one line or rename the speaker. Recordings you already have get a button for it.
 
 The text is kept under Notes, Meetings. Your file is not changed, and BlitzFlow deletes its own working copy once the text is there.
 
@@ -165,14 +166,14 @@ Press one button when the meeting starts. In an online meeting, BlitzFlow record
 <td width="50%" valign="top">
 <img src="docs/anh/meeting.webp" alt="A meeting summary with a decision and a list of tasks">
 <h4>Summary and to-dos</h4>
-With AI turned on, you also get a summary, a list of who does what, and a box for asking questions about the meeting.
+With AI turned on, you also get a summary, a list of who does what, and a box for asking questions about the meeting. A to-do can be edited, copied and, on Android, put in your calendar or sent to another app.
 </td>
 </tr>
 </table>
 
 **Everyone in one room?** Choose **In person** and only the microphone records.
 
-In an online meeting, BlitzFlow can tell you apart from the other side, but not the people on the other side from each other. If your system can't record its own sound, BlitzFlow says so when you start. Android only allows the microphone, so keep the phone close to whoever is speaking.
+In an online meeting, BlitzFlow can tell you apart from the other side, but not the people on the other side from each other. In person and in audio files, the AI can sort the lines by speaker: it goes by what is said, not by the sound of the voices, so tap a name to correct it. If your system can't record its own sound, BlitzFlow says so when you start. Android only allows the microphone, so keep the phone close to whoever is speaking.
 
 There is also a **Notes** tab for catching a quick thought.
 

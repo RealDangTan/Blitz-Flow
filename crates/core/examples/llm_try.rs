@@ -28,6 +28,10 @@ fn main() {
     go("prompt", Task::Template("Biến ý nói lộn xộn thành yêu cầu rõ ràng cho AI."), "à thì làm cho anh cái trang đăng nhập, có email với mật khẩu, nhớ là lỗi thì phải báo rõ, à thêm cái quên mật khẩu nữa, dùng react nhé");
     go("command", Task::Command("viết lịch sự hơn"), "gửi file đi, lâu quá");
     let m = "[0:12] Bên kia: Mình lo nhất là phần đồng bộ, làm kỹ thì không kịp tháng Một.\n[0:31] Bạn: Vậy bỏ đồng bộ khỏi bản đầu, chỉ lưu trong máy thôi.\n[0:44] Bên kia: Ok, thế ngày 15 ra bản thử được không? Mình sẽ lập danh sách người dùng thử.\n[0:52] Bạn: Được, mình gửi thiết kế trong hôm nay.";
-    go("summary", Task::Summary { room: false }, m);
-    go("ask", Task::Ask { q: "Ai gửi thiết kế, và ngân sách bao nhiêu?", room: false }, m);
+    go("summary", Task::Summary(Voices::Sides), m);
+    go("ask", Task::Ask { q: "Ai gửi thiết kế, và ngân sách bao nhiêu?", who: Voices::Sides }, m);
+    go("ask, half in English", Task::Ask { q: "Speaker bạn đoán là ai", who: Voices::Room }, "[0:00] Xin chào mọi người, mình là thiết kế UX, vừa học xong khóa AI thực chiến.");
+    let call = "Alo dạ em chào anh, em gọi từ phòng khám ạ. Ừ chào em. Dạ kết quả của anh có rồi, anh bị tăng nhẹ men gan thôi. Thế có sao không em? Dạ không sao, anh uống nhiều nước với ăn ít dầu mỡ là được. Ừ cảm ơn em. Dạ em chào anh.";
+    let one = blitz_core::meeting::Meeting { lines: vec![blitz_core::meeting::Line { me: true, at: 0.0, text: call.into(), by: 0 }], secs: 30.0, ..Default::default() };
+    go("speakers", Task::Speakers { known: &[], last: 0 }, &blitz_core::meeting::numbered(&one.pieces()));
 }

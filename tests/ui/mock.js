@@ -17,8 +17,18 @@
   const voice = (id, name, hour, made, best = false) => ({ id, name, hour, made, terms: best ? 1000 : 0, times: best, best });
   const voices = [voice('d/ear', 'Ear Mini', null, 3), voice('e/scribe', 'Scribe With A Very Long Name To Test Cutting', .2, 9), voice('f/transcribe', 'Transcribe 2.5', .1, 5, true), voice('g/open', 'Open Ear', 0, 1)];
   const emit = (n, v) => (L[n] ?? []).forEach(f => f({ payload: v }));
+  const bring = () => {
+      const id = Date.now(), m = { id, title: tr('Lecture 4, sound and hearing', 'Bài giảng 4, âm thanh và thính giác'), secs: 0, room: true, file: true, lines: [], me: wave(0).map(() => 0), them: wave(0).map(() => 0), summary: '', todos: [], busy: true, error: '' };
+      meetings.unshift(m);
+      const pct = n => { writing[id] = n; emit('wrote', [id, n]); };
+      // the test says when it goes on, so that a slow computer sees every step
+      steps = [() => { m.secs = 1840; pct(0); emit('meeting', id); pct(42); }, () => { delete writing[id]; Object.assign(m, { busy: false, me: wave(1), lines: [{ me: true, at: 0, text: tr('Good morning, everyone. Today we talk about how the ear works.', 'Chào cả lớp. Hôm nay ta nói về cách tai hoạt động.') }, { me: true, at: 22, text: tr('Let’s start with the outer ear.', 'Bắt đầu từ tai ngoài.') }] }); emit('meeting', id); }];
+    return [id];
+  };
+  // a file that was there before the page: shared by another app
+  const early = () => params.get('shared') === 'bad' ? [['oops', 'a.m4a: ?']] : [['brought', bring()]];
   const f = {
-    boot: () => ({ settings: structuredClone(settings), keys, ...structuredClone(data), today: 1240, os: params.get('os') ?? 'windows', version: '0.2.0', missing: [], perms: { mic: false, access: false } }),
+    boot: () => ({ settings: structuredClone(settings), keys, ...structuredClone(data), today: 1240, os: params.get('os') ?? 'windows', version: '0.2.0', missing: [], early: params.has('shared') ? early() : null, perms: { mic: false, access: false } }),
     set: ({ patch }) => {
       if (patch.api && patch.api !== settings.api) { if (!patch.api.startsWith('http')) throw tr('Enter the full address of the service.', 'Nhập đủ địa chỉ của dịch vụ.'); patch = { ...patch, model: '', think_off: false }; }
       return structuredClone(Object.assign(settings, patch));
@@ -54,14 +64,9 @@
     ai_account: () => { if (params.has('offline')) throw tr('Could not reach OpenRouter.', 'Không kết nối được OpenRouter.'); return { today: .0021, month: .0384, total: 1.27, left: 4.73 }; },
     ai_bill: () => ({ today: .00009, month: .0312, total: .0312, models: params.has('empty') ? [] : [['a/flash', { calls: 412, usd: .0305 }], ['gone/old-model', { calls: 3, usd: .0007 }]] }), ai_try: () => tr('Let’s meet at 3 tomorrow. Remember to bring the report.', 'Mai mình họp lúc 3 giờ nhé, nhớ mang file báo cáo.'),
     stats: () => ({ total: 15720, days: Array.from({ length: 30 }, (_, i) => [new Date(now - (29 - i) * 864e5).toISOString().slice(0, 10), [180, 0, 420, 700, 1200][i % 5]]), per_minute: 148, streak: 14, apps: [['Slack', 41], ['Visual Studio Code', 27], ['Gmail', 18], [tr('Other', 'Khác'), 14]] }),
-    bring: () => {
-      const id = Date.now(), m = { id, title: tr('Lecture 4, sound and hearing', 'Bài giảng 4, âm thanh và thính giác'), secs: 0, room: true, file: true, lines: [], me: wave(0).map(() => 0), them: wave(0).map(() => 0), summary: '', todos: [], busy: true, error: '' };
-      meetings.unshift(m); emit('brought', [id]);
-      const pct = n => { writing[id] = n; emit('wrote', [id, n]); };
-      // the test says when it goes on, so that a slow computer sees every step
-      steps = [() => { m.secs = 1840; pct(0); emit('meeting', id); pct(42); }, () => { delete writing[id]; Object.assign(m, { busy: false, me: wave(1), lines: [{ me: true, at: 0, text: tr('Good morning, everyone. Today we talk about how the ear works.', 'Chào cả lớp. Hôm nay ta nói về cách tai hoạt động.') }, { me: true, at: 22, text: tr('Let’s start with the outer ear.', 'Bắt đầu từ tai ngoài.') }] }); emit('meeting', id); }];
-    },
-    meetings: () => ({ rec, writing, list: structuredClone(meetings) }), meet: ({ what, id }) => { if (what === 'delete') meetings.splice(meetings.findIndex(m => m.id === id), 1); if (what === 'start') rec = { secs: 0, alone: null, room: !settings.meet_online, id: 1 }; if (what === 'stop') rec = null; return what === 'ask' ? tr('January 15.', 'Ngày 15/1.') : ''; }, window() {}, dock() {},
+    bring: () => emit('brought', bring()),
+    meetings: () => ({ rec, writing, sorting: window.__sorting ?? [], list: structuredClone(meetings) }), meet: ({ what, id }) => { if (what === 'who') { const m = meetings.find(m => m.id === id), t = tr(['Good morning, doctor, how are my results?', 'Your blood count is fine, and so is your sugar.', 'Is there anything I should do?', 'Drink more water and eat less fat.'], ['Chào bác sĩ, kết quả của tôi thế nào?', 'Công thức máu tốt, đường máu cũng bình thường.', 'Tôi có cần làm gì không?', 'Anh uống nhiều nước và ăn ít dầu mỡ.']); m.names = tr(['Patient', 'Doctor'], ['Bệnh nhân', 'Bác sĩ']); m.lines = t.map((text, i) => ({ me: true, at: i * 6, text, by: i % 2 + 1 })); emit('meeting', id); } if (what === 'delete') meetings.splice(meetings.findIndex(m => m.id === id), 1); if (what === 'start') rec = { secs: 0, alone: null, room: !settings.meet_online, id: 1 }; if (what === 'stop') rec = null; return what === 'ask' ? tr('January 15.', 'Ngày 15/1.') : ''; }, window() {}, dock() {}, hand() {},
+    fix: ({ id, todos, names, line }) => { const m = meetings.find(m => m.id === id); if (todos) m.todos = structuredClone(todos); if (names) m.names = [...names]; if (line) m.lines[line[0]].by = line[1]; emit('meeting', id); },
   };
   window.__log = log; window.__emit = emit; window.__step = () => steps.shift()();
   window.__TAURI__ = { core: { invoke: async (n, a) => { log.push([n, structuredClone(a)]); return f[n](a); } }, event: { listen: async (n, g) => { (L[n] ??= []).push(g); return () => {}; } } };
