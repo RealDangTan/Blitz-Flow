@@ -30,7 +30,7 @@ said() { for _ in $(seq 40); do [ "$(count)" -ge "$1" ] && break; sleep 1; done;
 # opens a search box and waits for Android's own keyboard; only then is a missing button our fault
 search() { for _ in 1 2 3 4 5 6; do adb shell am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null 2>&1; sleep 6; open && return; adb shell input keyevent HOME; sleep 2; done; }
 
-adb root >/dev/null; sleep 3; adb wait-for-device; no_fonts
+adb root >/dev/null; sleep 3; adb wait-for-device; no_fonts; no_messages
 # the file for real phones: this Android also accepts their kind of processor
 echo "     $(adb shell getprop ro.product.cpu.abilist)"; R=$(timeout 180 adb install "$PHONE" 2>&1); echo "$R" | grep -q Success; check "the phone's file installs" $? "$R"
 timeout 60 adb uninstall $P >/dev/null
@@ -116,6 +116,7 @@ press() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; set -- $(adb
 for _ in $(seq 40); do sleep 2; adb shell dumpsys activity activities | grep -qE "ResumedActivity.*packageinstaller" && break; [ "$(stamp)" != "$W" ] && break; done; sleep 2; shot 9-update-ask
 press "Update|UPDATE|Install|INSTALL"; for _ in $(seq 20); do sleep 2; [ "$(stamp)" != "$W" ] && break; done; sleep 2; shot 9-update-done
 [ "$(stamp)" != "$W" ]; check "an update installs over the app" $? "$W; $(cat "$OUT/release.txt"); $(adb logcat -d | grep -iE "PackageInstaller|blitz|ActivityTaskManager" | tail -15)"
+B=$(broke); [ -z "$B" ]; check "the app never crashed or hung" $? "$B"; echo "     others that did: $(adb shell dumpsys dropbox 2>/dev/null | grep -oE '[a-z_]+_(anr|crash)' | sort | uniq -c | tr '\n' ' ')"
 adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1
 adb logcat -d | grep -E "AndroidRuntime|RustStdoutStderr|blitz" | tail -30 > "$OUT/log.txt"; grep -A12 "FATAL EXCEPTION" "$OUT/log.txt"
 exit $bad

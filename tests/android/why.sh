@@ -9,3 +9,8 @@ why() {
 # the app whenever Play services restarts, which it does often on a new phone. Later web views, which phones get by themselves, let go.
 # Seen as "depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc". Here it is told not to fetch them.
 no_fonts() { adb shell "echo 'webview --disable-features=AndroidDownloadableFontsMatching,PrefetchAndroidFonts' > /data/local/tmp/webview-command-line; chmod 644 /data/local/tmp/webview-command-line"; }
+
+# Android's home screen sometimes hangs on a busy machine, and the message about it then lies over every app and takes their taps. No such messages;
+# whether BlitzFlow itself crashed or hung is asked at the end instead.
+no_messages() { adb shell settings put global hide_error_dialogs 1; }
+broke() { adb shell dumpsys activity exit-info vn.blitz.flow | grep -E "reason=(4|5|6) " -B2 -A2; }
