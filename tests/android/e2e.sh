@@ -56,6 +56,8 @@ adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -qi "$(cat tests/
 # the same file from another app: BlitzFlow stands in Android's own share list, and opens with the file even when it was closed
 written() { adb shell cat /data/data/$P/files/data.json 2>/dev/null | grep -oi "$(cat tests/audio/vi.txt)" | wc -l; }
 texts() { adb shell cat /sdcard/u.xml | grep -oE '(text|content-desc)="[^"]+"' | head -50 | tr '\n' ' '; }
+# a page that was just opened shows the reader only its frame the first time: look again, and say how often it took
+see() { for i in 1 2 3 4 5 6; do [ -n "$(spot "$1")" ] && { echo "     seen at look $i"; return 0; }; sleep 2; done; return 1; }
 hold() { for _ in 1 2 3 4; do set -- "$1" $(spot "$1"); [ $# -ge 5 ] && { X=$((($2 + $4) / 2)); Y=$((($3 + $5) / 2)); adb shell input swipe $X $Y $X $Y 1500; return 0; }; sleep 2; done; return 1; }
 share() {
   adb shell am start -W -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload -t vnd.android.document/directory >/dev/null 2>&1; sleep 3
@@ -68,7 +70,7 @@ for how in closed open; do
   N=$(written); share "2-share-$how"; check "BlitzFlow is in the share list ($how)" $? "$(adb shell cmd package query-activities --brief -a android.intent.action.SEND -t audio/mp4 | tail -12)"
   for _ in $(seq 30); do [ "$(written)" -gt "$N" ] && break; sleep 2; done; sleep 3; shot "2-share-$how-page"
   [ "$(written)" = $((N + 1)) ]; check "a shared file becomes text once ($how)" $? "$N, then $(written): $(adb logcat -d -t 60 '*:W' | tail -20)"
-  [ -n "$(spot "Delete recording")" ]; check "and its page is open ($how)" $? "$(texts)"
+  see "Delete recording"; check "and its page is open ($how)" $? "$(texts) $(adb shell head -c 1500 /sdcard/u.xml)"
 done
 adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1; sleep 3
 shot 2-app-ready
