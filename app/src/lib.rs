@@ -5,7 +5,6 @@ mod flow;
 mod meet;
 mod mic;
 mod os;
-#[cfg(desktop)]
 mod play;
 mod update;
 mod langs;

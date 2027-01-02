@@ -164,7 +164,7 @@ $app = Start-Process $Exe -PassThru -RedirectStandardError "$Out/stderr2.txt"; $
 Check 'the window has its size from the start, with larger text too' ($seen -match '^4\d\dx[78]\d\d$') $seen
 $left = { @((Get-Content "$data/data.json" -Raw -Encoding utf8 | ConvertFrom-Json).meetings | Where-Object { $_.id -in 7001, 7002 }) }
 $t = Until 60 { -not (& $left | Where-Object busy) }; $l = & $left; $l | ForEach-Object { "     $($_.id): $($_.lines.text) $($_.error)" }
-Check 'files go on after the app was closed' ($t -ge 0 -and $l.Count -eq 2 -and -not ($l | Where-Object { "$($_.lines.text)" -notlike '*thi*' }) -and "$(($l | Where-Object id -eq 7002).lines.text)" -like 'truoc *' -and -not (Test-Path "$data/audio/m700*")) "$t; $(ConvertTo-Json $l -Depth 5 -Compress)"
+Check 'files go on after the app was closed' ($t -ge 0 -and $l.Count -eq 2 -and -not ($l | Where-Object { "$($_.lines.text)" -notlike '*thi*' }) -and "$(($l | Where-Object id -eq 7002).lines.text)" -like 'truoc *' -and -not (Test-Path "$data/audio/m700?-*") -and (Test-Path "$data/audio/m7001.opus") -and (Test-Path "$data/audio/m7002.opus")) "$t; $(Get-ChildItem "$data/audio" -Name); $(ConvertTo-Json $l -Depth 5 -Compress)"
 [W]::Front('TargetB'); Start-Sleep 1; Write-Host "     in front: $([W]::Title())"
 Tap; Start-Sleep -Milliseconds 120; Tap; Start-Sleep 3; Shot '8b-large-text'
 Write-Host "     windows: $([W]::Of($app.Id) -join '; ')"

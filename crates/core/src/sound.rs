@@ -1,13 +1,17 @@
 //! Sound files from elsewhere: whatever a phone, a recorder or a chat app writes becomes the one format this app reads.
+//! And the other way round: a long recording is kept as a small file to be played again.
 use crate::{tr, wav};
+use opus_pure::{Application, MAX_PACKET_BYTES, OggOpusWriter, OpusEncoder, OpusHead};
 use std::fs::File;
-use std::path::Path;
+use std::io::BufWriter;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions, well_known::CODEC_ID_AAC};
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error;
-use symphonia::core::formats::{FormatReader, TrackType, probe::Hint};
+use symphonia::core::formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint};
 use symphonia::core::io::MediaSourceStream;
+use symphonia::core::units::Time;
 
 /// What the file dialog offers. Of a video only the sound is read.
 pub const KINDS: [&str; 18] = ["mp3", "m4a", "m4b", "aac", "wav", "flac", "ogg", "oga", "opus", "aif", "aiff", "caf", "mka", "webm", "mp4", "m4v", "mov", "mkv"];
@@ -47,6 +51,101 @@ fn strange() -> String {
     tr("BlitzFlow can’t read this file. If it plays elsewhere, convert it to MP3 or WAV and try again.", "BlitzFlow không đọc được file này. Nếu app khác vẫn mở được, đổi nó sang MP3 hay WAV rồi thử lại.").into()
 }
 
+/// A sound file that is being read, all its voices as one.
+pub struct Sound {
+    f: Box<dyn FormatReader>,
+    id: u32,
+    dec: Box<dyn AudioDecoder>,
+    all: Vec<f32>,
+}
+
+impl Sound {
+    pub fn open(from: File, name: &str) -> Result<Self, String> {
+        let mut hint = Hint::new();
+        if let Some(e) = Path::new(name).extension().and_then(|e| e.to_str()) {
+            hint.with_extension(e);
+        }
+        let f = symphonia::default::get_probe().probe(&hint, MediaSourceStream::new(Box::new(from), Default::default()), Default::default(), Default::default()).map_err(|_| strange())?;
+        let (id, dec) = track(&*f)?;
+        Ok(Self { f, id, dec, all: vec![] })
+    }
+    /// The next moment of it and how many samples a second has there; nothing at the end.
+    pub fn next(&mut self) -> Result<Option<(u32, Vec<f32>)>, String> {
+        loop {
+            let p = match self.f.next_packet() {
+                Ok(Some(p)) => p,
+                Ok(None) => return Ok(None),
+                // recordings glued together: each one describes itself
+                Err(Error::ResetRequired) => {
+                    (self.id, self.dec) = track(&*self.f)?;
+                    continue;
+                }
+                // cut off in the middle, as a recorder with an empty battery leaves it: what is there still counts
+                Err(_) => return Ok(None),
+            };
+            if p.track_id != self.id {
+                continue;
+            }
+            let b = match self.dec.decode(&p) {
+                Ok(b) => b,
+                Err(Error::DecodeError(_) | Error::IoError(_)) => continue,
+                Err(Error::ResetRequired) => {
+                    self.dec.reset();
+                    continue;
+                }
+                Err(_) => return Err(strange()),
+            };
+            let (rate, ch) = (b.spec().rate().max(1), b.spec().channels().count().max(1));
+            self.all.resize(b.samples_interleaved(), 0f32);
+            b.copy_to_slice_interleaved(&mut self.all);
+            return Ok(Some((rate, self.all.chunks_exact(ch).map(|c| c.iter().sum::<f32>() / ch as f32).collect())));
+        }
+    }
+    /// Goes on `secs` after the start. False when there is nothing any more.
+    pub fn seek(&mut self, secs: f64) -> bool {
+        let Some(time) = Time::try_from_secs_f64(secs) else { return false };
+        self.dec.reset();
+        self.f.seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(self.id) }).is_ok()
+    }
+}
+
+/// Keeps our own `tracks`, which run side by side, as one small file to play: 11 MB an hour instead of 115 for each.
+/// `go` is asked now and then; once it says no, this ends with an error nobody needs to see.
+pub fn pack(tracks: &[PathBuf], to: &Path, go: impl Fn() -> bool) -> Result<(), String> {
+    let r = shrink(tracks, to, go);
+    if r.is_err() {
+        std::fs::remove_file(to).ok();
+    }
+    r
+}
+
+fn shrink(tracks: &[PathBuf], to: &Path, go: impl Fn() -> bool) -> Result<(), String> {
+    const FRAME: usize = wav::RATE as usize / 50;
+    let say = |e: opus_pure::Error| e.to_string();
+    let mut mix = wav::Mix::open(tracks).map_err(|e| e.to_string())?;
+    let mut enc = OpusEncoder::new(wav::RATE as i32, 1, Application::Voip).map_err(say)?;
+    (enc.bitrate_bps, enc.complexity) = (24_000, 5);
+    let head = OpusHead::for_encoder(&enc, wav::RATE);
+    // the encoder is a few milliseconds behind, and they have to come out as well
+    let (mut end, late) = (head.pre_skip as i64, enc.lookahead());
+    let mut w = OggOpusWriter::new(BufWriter::new(File::create(to).map_err(|e| e.to_string())?), head).map_err(say)?;
+    let (mut x, mut out, mut n, mut over) = ([0f32; FRAME], vec![0; MAX_PACKET_BYTES], 0u32, 0);
+    while over < late {
+        let got = mix.fill(&mut x).map_err(|e| e.to_string())?;
+        end += got as i64 * (48_000 / wav::RATE as i64);
+        over += FRAME - got;
+        let len = enc.encode(&x, FRAME, &mut out).map_err(say)?;
+        let left = (end - w.granule()).clamp(0, 960);
+        w.write_packet_with_duration(&out[..len], if over < late { 960 } else { left as u32 }).map_err(say)?;
+        n += 1;
+        if n % 500 == 0 && !go() {
+            return Err(String::new());
+        }
+    }
+    w.finish().map_err(say)?;
+    Ok(())
+}
+
 /// Writes the sound of `from`, a file called `name`, to `to` as our own WAV and gives back its length in seconds. Holds
 /// only a moment of it in memory. `go` is asked now and then; once it says no, this ends with an error nobody needs to see.
 pub fn convert(from: File, name: &str, to: &Path, go: impl Fn() -> bool) -> Result<f32, String> {
@@ -59,50 +158,17 @@ pub fn convert(from: File, name: &str, to: &Path, go: impl Fn() -> bool) -> Resu
 
 fn write(from: File, name: &str, to: &Path, go: impl Fn() -> bool) -> Result<f32, String> {
     let full = |e: std::io::Error| tr!("Could not write the file ({e}).", "Không ghi được file ({e}).");
-    let mut hint = Hint::new();
-    if let Some(e) = Path::new(name).extension().and_then(|e| e.to_str()) {
-        hint.with_extension(e);
-    }
-    let mut f = symphonia::default::get_probe().probe(&hint, MediaSourceStream::new(Box::new(from), Default::default()), Default::default(), Default::default()).map_err(|_| strange())?;
-    let (mut id, mut dec) = track(&*f)?;
+    let mut f = Sound::open(from, name)?;
     let mut w = wav::Writer::create(to).map_err(full)?;
-    let (mut all, mut mono, mut out, mut down) = (vec![], vec![], vec![], None::<(u32, wav::Resampler)>);
+    let (mut out, mut down) = (vec![], None::<(u32, wav::Resampler)>);
     let (mut n, mut asked) = (0u64, 0u64);
-    loop {
-        let p = match f.next_packet() {
-            Ok(Some(p)) => p,
-            Ok(None) => break,
-            // recordings glued together: each one describes itself
-            Err(Error::ResetRequired) => {
-                (id, dec) = track(&*f)?;
-                continue;
-            }
-            // cut off in the middle, as a recorder with an empty battery leaves it: what is there still counts
-            Err(_) => break,
-        };
-        if p.track_id != id {
-            continue;
-        }
-        let b = match dec.decode(&p) {
-            Ok(b) => b,
-            Err(Error::DecodeError(_) | Error::IoError(_)) => continue,
-            Err(Error::ResetRequired) => {
-                dec.reset();
-                continue;
-            }
-            Err(_) => return Err(strange()),
-        };
-        let (rate, ch) = (b.spec().rate(), b.spec().channels().count().max(1));
-        all.resize(b.samples_interleaved(), 0f32);
-        b.copy_to_slice_interleaved(&mut all);
-        mono.clear();
-        mono.extend(all.chunks_exact(ch).map(|c| c.iter().sum::<f32>() / ch as f32));
+    while let Some((rate, x)) = f.next()? {
         if down.as_ref().is_none_or(|d| d.0 != rate) {
-            down = Some((rate, wav::Resampler::new(rate.max(1))));
+            down = Some((rate, wav::Resampler::new(rate)));
         }
         out.clear();
         if let Some((_, r)) = &mut down {
-            r.push(&mono, &mut out);
+            r.push(&x, &mut out);
         }
         w.push(&out).map_err(full)?;
         n += out.len() as u64;
@@ -160,6 +226,38 @@ mod tests {
             }
             ab / (aa * bb).sqrt()
         }).fold(0.0, f32::max)
+    }
+    #[test]
+    fn a_meeting_is_kept_small_and_plays_from_anywhere() {
+        // one side speaks at once, the other begins as the first ends
+        let one = wav::read(&tests().join("vi.wav")).unwrap();
+        let [me, them, to] = ["me.wav", "them.wav", "both.opus"].map(temp);
+        let later: Vec<f32> = vec![0.0; one.len()].into_iter().chain(one.iter().copied()).collect();
+        wav::write(&me, &one).unwrap();
+        wav::write(&them, &later).unwrap();
+        pack(&[me.clone(), them.clone()], &to, || true).unwrap();
+        let (size, both) = (std::fs::metadata(&to).unwrap().len() as f32, [&one[..], &one[..]].concat());
+        assert!(size * 9.0 < std::fs::metadata(&them).unwrap().len() as f32, "{size}");
+        let x = read(&to).unwrap();
+        // our reader does not cut the few milliseconds the encoder is behind
+        assert!(x.len().abs_diff(both.len()) < 640, "{} {}", x.len(), both.len());
+        assert!(alike(&both, &x) > 0.97, "{}", alike(&both, &x));
+        // from the middle on it is the second speaker alone
+        let mut f = Sound::open(File::open(&to).unwrap(), "both.opus").unwrap();
+        assert!(!f.seek(60.0) && f.seek(one.len() as f64 / 16_000.0));
+        let (mut r, mut y) = (wav::Resampler::new(48_000), vec![]);
+        while let Some((rate, x)) = f.next().unwrap() {
+            assert_eq!(rate, 48_000);
+            r.push(&x, &mut y);
+        }
+        assert!(y.len().abs_diff(one.len()) < 1600 && alike(&one, &y) > 0.97, "{} {}", y.len(), alike(&one, &y));
+        // no longer wanted half way: nothing stays
+        wav::write(&me, &vec![0.0; 16_000 * 20]).unwrap();
+        assert!(pack(&[me.clone()], &to, || false).is_err() && !to.exists());
+        pack(&[], &to, || true).unwrap();
+        for p in [me, them, to] {
+            std::fs::remove_file(p).ok();
+        }
     }
     #[test]
     fn every_kind_of_file_sounds_like_the_original() {

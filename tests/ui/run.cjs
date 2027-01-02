@@ -102,7 +102,7 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     const lit = () => p.locator('.wv i').evaluateAll(l => l.filter(e => e.style.background.includes('249')).length);
     await p.getByRole('button', { name: L('Play the recording', 'Nghe lại') }).click(); await p.getByRole('button', { name: L('Stop', 'Dừng'), exact: true }).waitFor(); await p.waitForFunction(() => [...document.querySelectorAll('.wv i')].filter(e => e.style.background.includes('249')).length > 10); await p.shot('detail-playing');
     await p.getByRole('button', { name: L('Play the recording', 'Nghe lại') }).waitFor(); assert.equal(await lit(), 0);
-    await p.getByRole('button', { name: L('Play the recording', 'Nghe lại') }).click(); await p.getByRole('button', { name: L('Stop', 'Dừng'), exact: true }).click(); await p.waitForTimeout(60); assert.equal((await p.calls('play')).at(-1).id, null); assert.equal((await p.calls('audio')).length, 0);
+    await p.getByRole('button', { name: L('Play the recording', 'Nghe lại') }).click(); await p.getByRole('button', { name: L('Stop', 'Dừng'), exact: true }).click(); await p.waitForTimeout(60); assert.equal((await p.calls('play')).at(-1).id, null);
     await p.locator('textarea').fill(L('Let’s meet tomorrow, bring the summary', 'Mai mình họp, nhớ mang report')); await p.getByRole('button', { name: L('Save changes', 'Lưu sửa') }).click(); await p.shot('detail-learn');
     await p.getByRole('button', { name: L('Remember', 'Nhớ') }).click(); await p.waitForTimeout(80);
     assert.deepEqual((await p.calls('put'))[0].list[0], L({ from: 'report', to: 'summary' }, { from: 'báo cáo', to: 'report' }));
@@ -125,6 +125,25 @@ const srv = http.createServer((q, r) => { const p = path.join(ui, q.url.split('?
     await p.getByText(L('Afternoon meeting', 'Cuộc họp chiều')).click(); await p.getByRole('button', { name: L('Transcript', 'Lời thoại') }).click(); await p.waitForTimeout(80); await p.shot('meeting-in-person'); assert.equal(await p.getByText(L('Them', 'Bên kia'), { exact: true }).count(), 0); await p.getByRole('button', { name: L(/^Back/, /Quay lại/) }).click();
     await p.getByText(L('Record a meeting', 'Ghi cuộc họp')).click(); await p.getByText(L('Press to stop', 'Bấm để dừng')).waitFor(); await p.shot('meeting-on'); await p.getByText(L('Press to stop', 'Bấm để dừng')).click(); await p.getByText(L('Record a meeting', 'Ghi cuộc họp')).waitFor();
     await p.getByText(L('Morning meeting', 'Cuộc họp sáng')).click(); await p.getByText(L('You spoke', 'Bạn nói')).waitFor(); await p.shot('meeting'); await p.getByRole('button', { name: L('Transcript', 'Lời thoại') }).click(); await p.waitForTimeout(80); await p.shot('meeting-talk'); await p.close();
+  });
+  await test('hearing a meeting again', async () => {
+    for (const os of ['windows', 'android']) {
+      const p = await open(`index.html?os=${os}`), play = p.getByRole('button', { name: L('Play the recording', 'Nghe lại') }), hold = p.getByRole('button', { name: L('Pause', 'Tạm dừng') }), where = p.getByLabel(L('Position', 'Vị trí')), last = async () => (await p.calls('play')).at(-1), on = () => p.locator('.bub.now').count();
+      await p.getByRole('button', { name: L('Notes', 'Ghi chú') }).click(); await p.getByRole('button', { name: L('Meetings', 'Cuộc họp') }).click(); await p.getByText(L('Morning meeting', 'Cuộc họp sáng')).click(); await p.getByText('0:00 / 45:00').waitFor(); await p.shot(`tape-${os}`);
+      await play.click(); await hold.waitFor(); await p.getByText('0:02 / 45:00').waitFor(); assert.equal((await last()).from, 0);
+      // the other half of the page, while it goes on
+      const n = (await p.calls('play')).length; await p.getByRole('button', { name: L('Transcript', 'Lời thoại') }).click(); await hold.waitFor(); assert.equal((await p.calls('play')).length, n); assert.equal(await on(), 0);
+      // from a line: that line is lit, and the end of what played before changes nothing
+      await p.getByRole('button', { name: L('Play from 0:31', 'Nghe từ 0:31') }).click(); await p.getByText('0:33 / 45:00').waitFor(); assert.equal((await last()).from, 31); assert.equal(await p.locator('.bub').nth(1).evaluate(e => e.matches('.now')), true); assert.equal(await on(), 1); await hold.waitFor(); await p.shot(`tape-line-${os}`);
+      // paused it stays where it is, moved it goes on from there
+      await hold.click(); await play.waitFor(); assert.equal((await last()).id, null); await p.getByText('0:33 / 45:00').waitFor(); assert.equal(await on(), 0);
+      await where.fill('600'); await p.getByText('10:00 / 45:00').waitFor(); assert.equal((await last()).id, null); await play.click(); await p.getByText('10:02 / 45:00').waitFor(); assert.equal((await last()).from, 600);
+      await where.fill('2650'); await hold.waitFor(); assert.equal((await last()).from, 2650);
+      // cut off by something else it stays there; played to the end it begins again
+      await play.waitFor(); await p.getByText('44:12 / 45:00').waitFor(); await where.fill('2700'); await play.click(); await hold.waitFor(); await play.waitFor(); await p.getByText('0:00 / 45:00').waitFor();
+      // leaving the page ends it
+      await play.click(); await hold.waitFor(); await p.getByRole('button', { name: L(/^Back/, /Quay lại/) }).click(); await p.getByText(L('Record a meeting', 'Ghi cuộc họp')).waitFor(); await p.waitForTimeout(60); assert.equal((await last()).id, null); await p.close();
+    }
   });
   await test('a sound file becomes text', async () => {
     const p = await open(), file = p.getByRole('button', { name: L('Turn an audio file into text', 'Lấy chữ từ file ghi âm') }), stop = p.getByRole('button', { name: L('Stop and delete', 'Dừng và xóa') });

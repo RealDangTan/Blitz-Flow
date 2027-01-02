@@ -191,26 +191,22 @@ function entry(i) {
 
 let heard;
 on('play', v => heard?.(v));
-/** Android's own player, and on a computer BlitzFlow itself: there Windows can silence the web pages of all apps at once. */
+/** BlitzFlow plays it and not this page: Windows can silence the web pages of all apps at once. `at` hears the second it is at, and nothing once it stops. */
 function player(id, at) {
-  if (!mobile()) {
-    let n = 0;
-    const stop = () => { if (!n) return; n = 0; heard = null; quiet(call('play', { id: null })); at(); };
-    return { stop, start: async () => {
-      n = await run('play', { id });
+  let n = 0;
+  return {
+    stop() { if (!n) return; n = 0; heard = null; quiet(call('play', { id: null })); at(); },
+    /** `from` is the second of a meeting to start at; a dictated text has none. */
+    async start(from) {
+      n = 0;
+      const k = await run('play', { id, from });
+      n = k;
       heard = v => { if (v.n !== n) return; if (v.at == null) { n = 0; heard = null; } at(v.at); };
-    } };
-  }
-  let a, u;
-  const stop = () => { if (!a) return; a.pause(); a = null; URL.revokeObjectURL(u); at(); };
-  return { stop, start: async () => {
-    u = URL.createObjectURL(new Blob([await run('audio', { id })], { type: 'audio/wav' }));
-    a = new Audio(u);
-    a.ontimeupdate = () => { if (a) at(a.currentTime / a.duration); };
-    a.onended = stop;
-    await a.play().catch(e => { fail(e); throw e; });
-  } };
+    },
+  };
 }
+/** The meeting that plays or was paused, and the second it is at. Its page may be drawn again meanwhile. */
+let tape = {};
 
 // ---- talking ----
 
@@ -330,7 +326,7 @@ const pages = {
       if (on !== (p != null)) { on = p != null; play.replaceChildren(icon(on ? 'stop' : 'play', 22)); play.setAttribute('aria-label', on ? tr('Stop', 'Dừng') : tr('Play the recording', 'Nghe lại')); }
       bars.forEach((b, n) => { b.style.background = on && n / bars.length <= p ? '#F9FCF4' : '#4FAE92'; });
     };
-    const sound = player(i.id, at);
+    const sound = player(i.id, s => at(s == null ? null : s / i.secs));
     const play = h('button', { class: 'k s', 'aria-label': tr('Play the recording', 'Nghe lại'), style: 'flex:none;width:46px;height:44px;padding:0', onclick: () => { if (on) return sound.stop(); at(0); sound.start().catch(() => at()); } }, icon('play', 22));
     leave = sound.stop;
     const redo = h('button', { class: 'k g', style: 'height:46px;font-size:15px', disabled: !i.audio, onclick: async () => { redo.replaceChildren(tr('Recognizing', 'Đang nghe lại')); await quiet(run('retry', { id: i.id })); again(); } }, icon('redo'), tr('Recognize again', 'Nhận dạng lại'));
@@ -391,6 +387,9 @@ const pages = {
     const { list, writing, sorting } = await call('meetings'), m = list.find(x => x.id === page.id);
     if (!m) { page = { name: 'notes', tab: 'meets' }; return pages.notes(); }
     const tab = page.tab ?? (m.file ? 'talk' : 'sum'), me = m.me.reduce((a, b) => a + b, 0), all = me + m.them.reduce((a, b) => a + b, 0) || 1, pc = Math.round(me / all * 100), top = Math.max(.1, ...m.me, ...m.them);
+    if (tape.id !== m.id) { const t = tape = { id: m.id, at: 0, on: false }; t.sound = player(m.id, s => { t.on = s != null; t.at = s ?? (t.at > m.secs - 1.5 ? 0 : t.at); t.show?.(); }); }
+    leave = () => { if (page.name === 'meet' && page.id === m.id) return; if (tape.id === m.id) tape = {}; t.sound.stop(); };
+    const t = tape, play = from => { t.at = Math.max(0, Math.min(from, m.secs - .3)); t.on = true; t.show(); return t.sound.start(t.at).catch(() => { t.on = false; t.show(); }); };
     const ask = what => run('meet', { what, id: m.id, text: '' }), fix = v => quiet(run('fix', { id: m.id, ...v })), names = m.names ?? [];
     // one microphone for several people: the AI guesses from the words who says what
     const named = m.room && names.length > 1, by = l => named ? names[l.by - 1] : m.room ? null : side(l.me);
@@ -444,7 +443,22 @@ const pages = {
     const speaker = (l, n) => named && by(l) ? opens(h('button', { class: 'who', style: `color:${right(l) ? '#0B2E27' : COLORS[(l.by - 1) % COLORS.length]}` }, h('span', { class: 'one' }, by(l)), icon('down', 14)), tr('Speaker', 'Người nói'), ...rename(l.by), v => v === 'edit' ? edit(`name${l.by}`) : fix({ line: [n, v] })) : h('span', {}, by(l) ?? '');
     const lines = () => [m.room && !m.busy && m.lines.length > 0 && (named ? h('p', { class: 'sub', style: 'margin-top:12px' }, tr('The AI guessed who speaks from the words, so it can be wrong. Tap a name to change it.', 'AI đoán người nói dựa vào nội dung nên có thể nhầm. Chạm vào tên để sửa.')) : names.length ? h('p', { class: 'sub', style: 'margin-top:12px' }, tr(`Only one speaker was found: ${names[0]}.`, `Chỉ thấy một người nói: ${names[0]}.`)) : apart()),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;padding-top:14px' }, m.lines.map((l, n) => h('div', { class: 'bub sel', style: right(l) ? 'align-self:flex-end;background:#F3F6EC;color:#0B2E27' : 'align-self:flex-start;background:#06302A' },
-        h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:13px;line-height:17px;font-weight:650' }, speaker(l, n), h('span', { style: 'font-weight:500' }, clock(l.at))), h('div', { style: 'margin-top:3px;font-size:15px;line-height:20px' }, l.text))))];
+        h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:13px;line-height:17px;font-weight:650' }, speaker(l, n), m.audio ? h('button', { class: 'at', 'aria-label': tr(`Play from ${clock(l.at)}`, `Nghe từ ${clock(l.at)}`), onclick: () => play(l.at) }, icon('play', 13), clock(l.at)) : h('span', { style: 'font-weight:500' }, clock(l.at))), h('div', { style: 'margin-top:3px;font-size:15px;line-height:20px' }, l.text))))];
+    const deck = () => {
+      const key = h('button', { class: 'k s', style: 'flex:none;width:46px;height:44px;padding:0', onclick: () => t.on ? t.sound.stop() : play(t.at) });
+      const time = h('span', { class: 'sub', style: 'flex:none;font-weight:600;font-variant-numeric:tabular-nums' }), where = h('input', { type: 'range', class: 'seek', min: 0, max: m.secs, step: 1, 'aria-label': tr('Position', 'Vị trí'), oninput: () => { held = true; put(+where.value); }, onchange: () => { held = false; if (t.on) play(+where.value); else { t.at = +where.value; t.show(); } } });
+      let held = false, on;
+      const put = s => { where.style.setProperty('--p', s / m.secs); where.setAttribute('aria-valuetext', clock(s)); time.textContent = `${clock(s)} / ${clock(m.secs)}`; };
+      t.show = () => {
+        if (on !== t.on) { on = t.on; key.replaceChildren(icon(on ? 'hold' : 'play', 22)); key.setAttribute('aria-label', on ? tr('Pause', 'Tạm dừng') : tr('Play the recording', 'Nghe lại')); }
+        if (!held) { where.value = t.at; put(t.at); }
+        // the line that is being said
+        const n = on ? m.lines.findLastIndex(l => l.at <= t.at + .2) : -1;
+        document.querySelectorAll('.bub').forEach((e, i) => e.classList.toggle('now', i === n));
+      };
+      requestAnimationFrame(() => t.show()); t.show();
+      return h('div', { class: 'rec', style: `flex:none;margin:10px 20px ${S.ai && m.lines.length && tab === 'sum' ? 0 : 20}px;height:58px;border-radius:19px;padding:0 16px 4px 10px;display:flex;align-items:center;gap:14px` }, key, where, time);
+    };
     const all_ = m.lines.map(l => `${m.file ? '' : `[${clock(l.at)}] `}${by(l) ? by(l) + ': ' : ''}${l.text}`).join('\n'), naming = tab === 'talk' && named && /^name/.test(page.edit ?? '') && +page.edit.slice(4);
     return [bar(() => go('notes', { tab: 'meets' }), called(m), copyButton(m.summary ? `${m.summary}\n${m.todos.map(t => `- ${t.text}${m.room ? '' : ` (${side(t.who === 'me')})`}`).join('\n')}\n\n${all_}` : all_, undefined, 'ib')),
       h('div', { style: 'flex:none;padding:0 20px' }, segs([['sum', tr('Summary', 'Tóm tắt')], ['talk', tr('Transcript', 'Lời thoại')]], tab, t => go('meet', { ...page, tab: t, edit: null }))),
@@ -456,6 +470,7 @@ const pages = {
           !m.busy && !m.lines.length && h('button', { class: 'k g s2', onclick: async () => { quiet(ask('again')); setTimeout(again, 200); } }, tr('Recognize again', 'Nhận dạng lại')),
           tab === 'talk' && S.ai && m.room && names.length > 0 && apart(true),
           sure(h('button', { class: 'k g s2' }, icon('trash'), m.busy ? tr('Stop and delete', 'Dừng và xóa') : m.file ? tr('Delete recording', 'Xóa bản ghi') : tr('Delete meeting', 'Xóa cuộc họp')), async () => { await ask('delete'); go('notes', { tab: 'meets' }); }))),
+      m.audio && !m.busy && deck(),
       S.ai && m.lines.length > 0 && tab === 'sum' && h('form', { style: 'flex:none;padding:10px 20px 20px;display:grid;grid-template-columns:minmax(0,1fr) 54px;gap:10px;align-items:start', onsubmit: async e => {
         e.preventDefault();
         const text = q.value.trim(); if (!text) return;

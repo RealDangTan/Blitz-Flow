@@ -72,6 +72,10 @@ for how in closed open; do
   [ "$(written)" = $((N + 1)) ]; check "a shared file becomes text once ($how)" $? "$N, then $(written): $(adb logcat -d -t 60 '*:W' | tail -20)"
   see "Delete recording"; check "and its page is open ($how)" $? "$(texts) $(adb shell head -c 1500 /sdcard/u.xml)"
 done
+# and it can be heard again, by Android's own player, to its end
+sounds() { adb shell dumpsys audio | grep "AudioPlaybackConfiguration" | grep "/$(adb shell pidof $P | tr -d '\r') " | grep "state:started"; }
+hit "Play the recording"; for _ in $(seq 12); do M=$(sounds) && break; done; echo "     $M"; [ -n "$M" ]; check "a recording plays" $? "$(texts) $(adb shell dumpsys audio | grep AudioPlaybackConfiguration) $(adb logcat -d -t 60 '*:W' | tail -20)"
+shot 2-plays; sleep 6; [ -z "$(sounds)" ] && see "Play the recording"; check "and stops at its end" $? "$(sounds) $(texts)"
 adb shell settings put secure enabled_accessibility_services $P/$P.FlowService; adb shell settings put secure accessibility_enabled 1; sleep 3
 shot 2-app-ready
 adb shell input keyevent HOME; sleep 2; [ -z "$(box)" ]; check "no button without a keyboard" $? "$(box)"

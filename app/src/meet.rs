@@ -204,11 +204,27 @@ impl Core {
         }
         s.data.meetings.iter().rev().filter(|m| m.busy).map(|m| m.id).collect()
     }
-    /// Removes the sound of a recording and all that was made from it on the way.
+    /// Removes the sound a recording was made with and all that was made from it on the way. What can be played stays.
     fn clear(&self, id: u64) {
         let (dir, name) = (self.store().dir().join("audio"), format!("m{id}-"));
         for f in std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|f| f.file_name().to_string_lossy().starts_with(&name)) {
             std::fs::remove_file(f.path()).ok();
+        }
+    }
+    /// Removes all of it.
+    fn forget(&self, id: u64) {
+        self.clear(id);
+        std::fs::remove_file(self.store().meeting(id)).ok();
+    }
+    /// Keeps the sound to be played again, for as long as the settings say.
+    fn meet_keep(&self, id: u64, tracks: &[PathBuf]) {
+        let to = self.store().meeting(id);
+        if tracks.is_empty() || to.exists() || self.store().settings.audio_days == 0 {
+            return;
+        }
+        let part = file(self, id, "opus");
+        if let Err(e) = sound::pack(tracks, &part, || self.wanted(id)).and_then(|_| std::fs::rename(&part, &to).map_err(|e| e.to_string())) {
+            eprintln!("meeting {id} cannot be played again: {e}");
         }
     }
     /// Nobody deleted it meanwhile.
@@ -248,10 +264,10 @@ impl Core {
         /// Two files at a time would only slow each other down.
         static LINE: Mutex<()> = Mutex::new(());
         let look = || self.store().data.meetings.iter().find(|m| m.id == id).map(|m| (m.secs, m.file, m.from.clone()));
-        let Some((_, file, name)) = look() else { return self.clear(id) };
+        let Some((_, file, name)) = look() else { return self.forget(id) };
         let _turn = file.then(|| lock(&LINE));
         if !self.wanted(id) {
-            return self.clear(id);
+            return self.forget(id);
         }
         // done while this waited: a second time would find no sound and wipe the words
         if !self.store().data.meetings.iter().any(|m| m.id == id && m.busy) {
@@ -261,25 +277,34 @@ impl Core {
         if file && let Err(e) = self.take_in(id, &name) {
             return self.refuse(id, &name, &e);
         }
-        let Some((secs, ..)) = look() else { return self.clear(id) };
+        let Some((secs, ..)) = look() else { return self.forget(id) };
         let there = files(self, id).map(|p| p.exists().then_some(p));
         let n = there.iter().flatten().count();
         let mut err = (file && n == 0).then(|| tr("The recording is no longer here. Choose the file again.", "Bản ghi không còn. Chọn lại file.").to_string());
         let mut done = 0;
-        let [me, them] = there.map(|p| {
-            let Some(p) = p else { return vec![] };
-            let r = self.words(id, &p, |part| self.wrote(id, ((done as f32 + part) / n as f32 * 100.0) as u8));
-            done += 1;
-            r.unwrap_or_else(|e| { err = Some(e); vec![] })
+        let tracks: Vec<PathBuf> = there.iter().flatten().cloned().collect();
+        // both take their time, and neither needs the other
+        let [me, them] = std::thread::scope(|s| {
+            let kept = s.spawn(|| self.meet_keep(id, &tracks));
+            let words = there.map(|p| {
+                let Some(p) = p else { return vec![] };
+                let r = self.words(id, &p, |part| self.wrote(id, ((done as f32 + part) / n as f32 * 100.0) as u8));
+                done += 1;
+                r.unwrap_or_else(|e| { err = Some(e); vec![] })
+            });
+            // whatever goes wrong there, the words are safe
+            kept.join().ok();
+            words
         });
         lock(&self.writing).remove(&id);
         if !self.wanted(id) {
-            return self.clear(id);
+            return self.forget(id);
         }
+        let audio = self.store().meeting(id).exists();
         self.meet_edit(id, |m| {
             m.tries = 0;
             m.fill(&me, &them, secs);
-            m.busy = false;
+            (m.busy, m.audio) = (false, audio);
             m.error = err.clone().unwrap_or_default();
         });
         if err.is_none() {
@@ -345,7 +370,7 @@ impl Core {
     }
     pub fn meet_delete(&self, id: u64) -> Result<(), String> {
         lock(&self.writing).remove(&id);
-        self.clear(id);
+        self.forget(id);
         let mut s = self.store();
         s.data.meetings.retain(|m| m.id != id);
         s.save_data().map_err(|e| e.to_string())

@@ -51,7 +51,7 @@ pub struct Settings {
     pub tones: BTreeMap<String, Tone>,
     pub templates: Vec<Template>,
     pub autostart: bool,
-    /// Days to keep recordings and text; 0 keeps text for ever and recordings not at all.
+    /// Days to keep recordings, meetings included, and text; 0 keeps text for ever and recordings not at all.
     pub audio_days: u32,
     pub text_days: u32,
     pub welcomed: bool,
@@ -267,6 +267,10 @@ impl Store {
     pub fn audio(&self, id: u64) -> PathBuf {
         self.dir.join("audio").join(format!("{id}.wav"))
     }
+    /// The sound of a meeting, once it is written down.
+    pub fn meeting(&self, id: u64) -> PathBuf {
+        self.dir.join("audio").join(format!("m{id}.opus"))
+    }
     pub fn save_settings(&self) -> std::io::Result<()> {
         save(&self.dir.join("settings.json"), &serde_json::to_vec_pretty(&self.settings)?)
     }
@@ -353,6 +357,11 @@ impl Store {
         }
         // without its sound nothing is left to turn into text
         self.history.retain(|i| i.audio || !i.waiting);
+        let old: Vec<u64> = self.data.meetings.iter_mut().filter(|m| m.audio && m.id < a).map(|m| { m.audio = false; m.id }).collect();
+        if !old.is_empty() {
+            old.iter().for_each(|id| { std::fs::remove_file(self.meeting(*id)).ok(); });
+            self.save_data()?;
+        }
         if ch { self.save_history() } else { Ok(()) }
     }
     /// Newest first. Finds words with or without Vietnamese marks.
@@ -458,8 +467,12 @@ mod tests {
             std::fs::write(s.audio(i.id), b"x").unwrap();
             s.add(i).unwrap();
         }
+        s.data.meetings = [10, 1].map(|k| crate::meeting::Meeting { id: n - k * d, audio: true, ..Default::default() }).into();
+        s.data.meetings.iter().for_each(|m| std::fs::write(s.meeting(m.id), b"x").unwrap());
         s.purge(n).unwrap();
         assert_eq!(s.history.iter().map(|i| i.audio).collect::<Vec<_>>(), [false, false, true]);
+        // of a meeting only the sound goes
+        assert_eq!(Store::open(&t.0).unwrap().data.meetings.iter().map(|m| (m.audio, s.meeting(m.id).exists())).collect::<Vec<_>>(), [(false, false), (true, true)]);
         assert!(!s.audio(n - 10 * d).exists() && s.audio(n - d).exists());
         s.settings.text_days = 30;
         s.purge(n).unwrap();

@@ -93,6 +93,18 @@ pub fn mic_stop() {
     say("micStop", &[]);
     *crate::flow::lock(&SINK) = None;
 }
+/// Plays a file from a second on.
+pub fn play(p: &std::path::Path, from: f64) -> Result<(), String> {
+    let e = call("play", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[&p.to_string_lossy(), &((from * 1000.0) as i64).to_string()], text).unwrap_or(tr("Could not play the sound.", "Không phát được tiếng.").into());
+    if e.is_empty() { Ok(()) } else { Err(e) }
+}
+/// The second it is at; nothing once it is over.
+pub fn played() -> Option<f64> {
+    call("played", "()I", &[], |_, v| v.i().ok()).filter(|ms| *ms >= 0).map(|ms| ms as f64 / 1000.0)
+}
+pub fn play_stop() {
+    say("playStop", &[]);
+}
 pub fn selection(_: &Target) -> Option<String> {
     None
 }

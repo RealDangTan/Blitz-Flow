@@ -57,6 +57,8 @@ pub struct Meeting {
     pub todos: Vec<Todo>,
     /// Still being turned into text.
     pub busy: bool,
+    /// Its sound is kept and can be played.
+    pub audio: bool,
     pub error: String,
 }
 

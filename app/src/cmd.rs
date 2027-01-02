@@ -4,7 +4,7 @@ use blitz_core::{cloud, hotkey::{Binds, Kind}, llm, meeting::Todo, store::{Item,
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::SeqCst;
-use tauri::{AppHandle, ipc::Response};
+use tauri::AppHandle;
 
 type R<T = ()> = Result<T, String>;
 
@@ -122,10 +122,17 @@ async fn item(id: u64) -> R<Value> {
     v["bars"] = bars.iter().map(|b| b / top).collect();
     Ok(v)
 }
+/// Plays a kept recording, or stops with none given. `from` is the second of a meeting to start at; without it, `id` is a dictated text.
 #[tauri::command]
-async fn audio(id: u64) -> R<Response> {
-    let p = core()?.store().audio(id);
-    std::fs::read(p).map(Response::new).map_err(|_| tr("The recording is no longer here.", "Bản ghi âm không còn.").into())
+async fn play(id: Option<u64>, from: Option<f64>) -> R<u64> {
+    let c = core()?;
+    match id {
+        Some(id) => crate::play::play(&c, id, from),
+        None => {
+            crate::play::stop();
+            Ok(0)
+        }
+    }
 }
 #[tauri::command]
 fn copy(text: String, id: Option<u64>) -> R {
@@ -331,18 +338,6 @@ mod desk {
             _ => {}
         }
     }
-    /// Plays a recording, or stops with none given.
-    #[tauri::command]
-    pub async fn play(id: Option<u64>) -> R<u64> {
-        let c = core()?;
-        match id {
-            Some(id) => crate::play::play(&c, id),
-            None => {
-                crate::play::stop();
-                Ok(0)
-            }
-        }
-    }
     /// Only a phone hands text to other apps.
     #[tauri::command]
     pub fn hand() {}
@@ -380,9 +375,6 @@ mod desk {
     pub fn hand(what: &str, text: &str) {
         os::hand(what, text);
     }
-    /// The page plays it itself here.
-    #[tauri::command]
-    pub fn play() {}
 }
 
 /// "state", "add" or "drop" a language, "forget" or "restore" TinyASR.
@@ -419,5 +411,5 @@ fn update(what: String) -> R<Value> {
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![boot, set, put, history, item, audio, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_plan, speech_models, ai_try, ai_bill, ai_account, stats, meetings, meet, fix, update, langs, desk::window, desk::dock, desk::play, desk::bring, desk::hand]
+    tauri::generate_handler![boot, set, put, history, item, play, copy, paste, undo, retry, remove, edit, talk, watch, mics, ask_keys, ai_key, ai_models, ai_plan, speech_models, ai_try, ai_bill, ai_account, stats, meetings, meet, fix, update, langs, desk::window, desk::dock, desk::bring, desk::hand]
 }

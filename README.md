@@ -152,7 +152,9 @@ Already have a recording? Press the small file key next to **Hold to talk**, cho
 - **Copy** gives you the plain text. The page also shows the time of each paragraph and, with AI turned on, a summary and a box for questions.
 - **Who said what.** With AI turned on, a conversation is split by speaker, with a name or a role for each. The AI works this out from the words, not from the voices, so it can be wrong: tap a name to correct one line or rename the speaker. Recordings you already have get a button for it.
 
-The text is kept under Notes, Meetings. Your file is not changed, and BlitzFlow deletes its own working copy once the text is there.
+- **Hear it again.** Press play at the bottom of the page, or the time beside a paragraph to start right there. The line being said is marked.
+
+The text is kept under Notes, Meetings. Your file is not changed. For playing, BlitzFlow keeps a small copy of its own, about 11 MB an hour, and deletes it after 7 days. Settings, Keep recordings, changes how long.
 
 ## Meetings
 
@@ -172,6 +174,8 @@ With AI turned on, you also get a summary, a list of who does what, and a box fo
 </table>
 
 **Everyone in one room?** Choose **In person** and only the microphone records.
+
+**Missed something?** Play the meeting again, from the start or from any line of the transcript. The recording is kept for 7 days, or as long as you choose under Settings.
 
 In an online meeting, BlitzFlow can tell you apart from the other side, but not the people on the other side from each other. In person and in audio files, the AI can sort the lines by speaker: it goes by what is said, not by the sound of the voices, so tap a name to correct it. If your system can't record its own sound, BlitzFlow says so when you start. Android only allows the microphone, so keep the phone close to whoever is speaking.
 
@@ -312,6 +316,6 @@ Android only installs over an earlier version signed with the same key: add `AND
 
 ## Credits
 
-Speech recognition by Telegram's [TinyASR](https://github.com/dkaraush/tinyasr), [Apache-2.0](vendor/tinyasr/LICENSE). Audio files are read by [Symphonia](https://github.com/pdeljanov/Symphonia) and [symphonia-opus](https://github.com/jiztastamablastamarang/symphonia-opus), both MPL-2.0. App framework by [Tauri](https://tauri.app). The Archivo and Reddit Sans fonts are under the SIL OFL 1.1.
+Speech recognition by Telegram's [TinyASR](https://github.com/dkaraush/tinyasr), [Apache-2.0](vendor/tinyasr/LICENSE). Audio files are read by [Symphonia](https://github.com/pdeljanov/Symphonia) and [symphonia-opus](https://github.com/jiztastamablastamarang/symphonia-opus), both MPL-2.0. Recordings are kept small by [opus-pure](https://github.com/stephenberry/opus-pure), BSD-3-Clause. App framework by [Tauri](https://tauri.app). The Archivo and Reddit Sans fonts are under the SIL OFL 1.1.
 
 <sub>The names, sentences and numbers in the pictures are sample data. The animation at the top is an illustration.</sub>

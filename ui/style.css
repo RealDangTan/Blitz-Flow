@@ -51,6 +51,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .fd{appearance:none;display:block;width:100%;height:44px;margin:0;background:linear-gradient(#A8CDBE,#A8CDBE) 50% 50%/calc(100% - 62px) 4px no-repeat;cursor:pointer}
 .fd::-webkit-slider-thumb{appearance:none;width:62px;height:40px;border-radius:11px;background:linear-gradient(90deg,transparent 21px,#9FB0A1 21px 23px,transparent 23px 30px,#9FB0A1 30px 32px,transparent 32px 39px,#9FB0A1 39px 41px,transparent 41px) 0 50%/100% 18px no-repeat,linear-gradient(90deg,#E3EADD,#F9FCF4 20%,#F9FCF4 80%,#DFE7D9);box-shadow:inset 0 1px 0 #fff,0 4px 0 #B5C3B4,0 5px 0 #8C9F91,0 9px 12px rgba(0,14,11,.6)}
 .fd::-moz-range-thumb{width:62px;height:40px;border:0;border-radius:11px;background:#F9FCF4;box-shadow:0 4px 0 #B5C3B4,0 5px 0 #8C9F91}
+.seek{appearance:none;flex:1;min-width:0;height:44px;margin:0;background:linear-gradient(90deg,#F9FCF4 calc(8px + var(--p,0)*(100% - 16px)),#3E8A74 0) 50% 50%/100% 5px no-repeat;cursor:pointer}
+.seek::-webkit-slider-thumb{appearance:none;width:16px;height:26px;border-radius:6px;background:linear-gradient(90deg,#E3EADD,#F9FCF4 30%,#F9FCF4 70%,#DFE7D9);box-shadow:inset 0 1px 0 #fff,0 3px 0 #B5C3B4,0 4px 0 #8C9F91,0 6px 8px rgba(0,14,11,.5)}
+.seek::-moz-range-thumb{width:16px;height:26px;border:0;border-radius:6px;background:#F9FCF4;box-shadow:0 3px 0 #B5C3B4,0 4px 0 #8C9F91}
+.at{display:flex;align-items:center;gap:3px;margin:-9px -10px -9px 0;padding:9px 10px;border:0;background:none;font:inherit;font-weight:550;cursor:pointer}
+.bub.now{outline:2px solid #9AD9C2;outline-offset:2px}
 
 .ck{appearance:none;flex:none;width:32px;height:30px;margin:0 0 4px;border-radius:9px;cursor:pointer;background:#F9FCF4;box-shadow:inset 0 1px 0 #fff,0 3px 0 #B5C3B4,0 4px 0 #8C9F91}
 .ck:checked{transform:translateY(3px);background:#9AD9C2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230B2E27' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 12.5 4.500 4.500 8.500-10'/%3E%3C/svg%3E") 50%/22px no-repeat;box-shadow:inset 0 2px 4px rgba(11,46,39,.35),0 1px 0 #3E8A74}

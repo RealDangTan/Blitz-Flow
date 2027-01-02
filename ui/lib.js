@@ -40,7 +40,7 @@ const P = {
   globe: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17c-5-5-5-12 0-17"/>',
   copy: '<rect x="8.500" y="8.500" width="11" height="11.500" rx="2.500"/><path d="M15.500 5.500a2 2 0 0 0-2-1.500h-7A2.500 2.500 0 0 0 4 6.500v7a2 2 0 0 0 1.500 2"/>',
   more: '<path d="M12 5.500v.1M12 12v.1M12 18.500v.1" stroke-width="3"/>', who: '<circle cx="8.500" cy="8" r="3.500"/><path d="M2.500 19a6 6 0 0 1 12 0M15.500 6.500h6M17 10.500h4.500"/>',
-  check: '<path d="m5.500 12.500 4.500 4.500 8.500-10"/>', play: '<path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="1.500" fill="currentColor"/>',
+  check: '<path d="m5.500 12.500 4.500 4.500 8.500-10"/>', play: '<path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="1.500" fill="currentColor"/>', hold: '<path d="M8.500 6.500v11M15.500 6.500v11" stroke-width="3.600"/>',
   redo: '<path d="M19 12a7 7 0 1 1-2.200-5.100M19 4v4h-4"/>', trash: '<path d="M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   find: '<circle cx="11" cy="11" r="6"/><path d="m15.500 15.500 4.500 4.500"/>', warn: '<path d="M12 4 2.500 20h19zM12 10v4.500M12 17.300v.1"/>', caps: '<path d="M12 4 5 11.500h4V16h6v-4.500h4zM9 20h6"/>', cloud: '<path d="M7 18.500a4.500 4.500 0 0 1-.500-9 6 6 0 0 1 11.500 1.500 3.800 3.800 0 0 1-.500 7.500z"/>', point: '<path d="M6 3v15l4-3.500 2.500 6 2.800-1.200-2.500-5.800H18z" fill="#F9FCF4"/>', people: '<circle cx="9" cy="8" r="3.500"/><path d="M3 19c0-3.500 2.500-5.500 6-5.500s6 2 6 5.500M16 5a3.500 3.500 0 0 1 0 6M17.500 14c2.300.700 3.500 2.500 3.500 5"/>',
 };

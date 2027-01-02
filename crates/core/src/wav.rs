@@ -1,7 +1,7 @@
 //! 16 kHz mono 16-bit WAV, the only format the app writes.
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const RATE: u32 = 16_000;
 
@@ -161,6 +161,32 @@ impl Iterator for Parts {
     }
 }
 
+/// Our own recordings on top of each other, a little at a time.
+pub struct Mix(Vec<BufReader<File>>);
+
+impl Mix {
+    pub fn open(all: &[PathBuf]) -> io::Result<Self> {
+        all.iter().map(|p| {
+            let mut f = File::open(p)?;
+            f.seek(SeekFrom::Start(44))?;
+            Ok(BufReader::new(f))
+        }).collect::<io::Result<_>>().map(Self)
+    }
+    /// Fills `out`, with silence after the end, and says how much of it is sound.
+    pub fn fill(&mut self, out: &mut [f32]) -> io::Result<usize> {
+        let (mut b, mut most) = (vec![], 0);
+        out.fill(0.0);
+        for f in &mut self.0 {
+            b.clear();
+            f.take(out.len() as u64 * 2).read_to_end(&mut b)?;
+            most = most.max(b.len() / 2);
+            out.iter_mut().zip(b.chunks_exact(2)).for_each(|(o, s)| *o += i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0);
+        }
+        out.iter_mut().for_each(|o| *o = o.clamp(-1.0, 1.0));
+        Ok(most)
+    }
+}
+
 /// 16 kHz sound at the rate a loudspeaker wants.
 pub fn at_rate(x: &[f32], rate: u32) -> Vec<f32> {
     const HIGH: u32 = 48_000;
@@ -177,7 +203,7 @@ pub fn at_rate(x: &[f32], rate: u32) -> Vec<f32> {
     }).collect()
 }
 
-/// Turns a live device stream into 16 kHz mono without clicks at the block edges.
+/// Turns a stream into another rate without clicks at the block edges.
 pub struct Resampler {
     step: f64,
     at: f64,
@@ -186,10 +212,14 @@ pub struct Resampler {
 }
 
 impl Resampler {
+    /// To the rate of the app.
     pub fn new(from: u32) -> Self {
+        Self::between(from, RATE)
+    }
+    pub fn between(from: u32, to: u32) -> Self {
         // windowed-sinc low-pass just under the lower Nyquist rate, then linear interpolation between samples
-        let cut = (0.45 * (RATE as f64 / from as f64).min(1.0)).min(0.45);
-        let n = if from <= RATE { 1 } else { 48 };
+        let cut = (0.45 * (to as f64 / from as f64).min(1.0)).min(0.45);
+        let n = if from <= to { 1 } else { 48 };
         let mut taps: Vec<f32> = (0..n)
             .map(|i| {
                 let x = i as f64 - (n - 1) as f64 / 2.0;
@@ -200,7 +230,7 @@ impl Resampler {
             .collect();
         let sum: f32 = taps.iter().sum();
         taps.iter_mut().for_each(|t| *t /= sum);
-        Self { step: from as f64 / RATE as f64, at: 0.0, taps, hist: Vec::new() }
+        Self { step: from as f64 / to as f64, at: 0.0, taps, hist: Vec::new() }
     }
     pub fn push(&mut self, x: &[f32], out: &mut Vec<f32>) {
         self.hist.extend_from_slice(x);

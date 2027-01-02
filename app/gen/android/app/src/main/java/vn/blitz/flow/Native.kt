@@ -11,8 +11,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -166,4 +170,34 @@ object Native {
     return ""
   }
   @JvmStatic fun micStop() { recording = null }
+
+  private var player: MediaPlayer? = null
+  private val speech = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+  /** A call or another app's music ends it. */
+  private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(speech).setOnAudioFocusChangeListener { if (it < 0) playStop() }.build()
+
+  /** Plays a sound file from a millisecond on. Empty when it does, else what went wrong. */
+  @Synchronized @JvmStatic fun play(path: String, from: String): String {
+    playStop()
+    val p = MediaPlayer()
+    return try {
+      p.setAudioAttributes(speech)
+      p.setDataSource(path)
+      p.prepare()
+      if (from != "0") p.seekTo(from.toLong(), MediaPlayer.SEEK_CLOSEST)
+      p.setOnCompletionListener { if (player === it) playStop() }
+      ctx.getSystemService(AudioManager::class.java).requestAudioFocus(focus)
+      p.start()
+      player = p
+      ""
+    } catch (e: Exception) { p.release(); tr("Could not play the sound (${e.message}).", "Không phát được tiếng (${e.message}).") }
+  }
+  /** The millisecond it is at, -1 once it is over. */
+  @Synchronized @JvmStatic fun played(): Int = player?.currentPosition ?: -1
+  @Synchronized @JvmStatic fun playStop() {
+    val p = player ?: return
+    player = null
+    p.release()
+    ctx.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(focus)
+  }
 }
